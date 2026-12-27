@@ -1,7 +1,7 @@
 /* Auditable static dataset for Visra Watch (pinned to repo facts on 2026-12-26). */
 window.VISRA_WATCH_DATA = {
   repoUrl: 'https://github.com/EleshVaishnav/Visra',
-  updatedDate: '2026-12-26',
+  updatedDate: '2026-12-27',
   latestTag: 'v1.1.0',
   testSummary: '52/52 tests',
   stats: {
@@ -44,7 +44,7 @@ window.VISRA_WATCH_DATA = {
     { id: 'pipelines', name: 'Read-only SQL pipelines, lineage DAG & saved views', track: 'core', status: 'TESTED', proof: 'src/pipelines/index.ts', note: 'SELECT/WITH allowlist only (zero eval/exec); tracks source -> dataset -> pipeline -> dataset lineage.' },
     { id: 'ui', name: 'Strict-CSP Workspace UI (8 tabs, zero innerHTML)', track: 'core', status: 'TESTED', proof: 'ui/app.js', note: 'Explorer, Actions, Pipelines, Analytics, Approvals, Frozen queue, Staging, Audit log, and Assistant.' },
     { id: 'lakehouse', name: 'Embedded DuckDB + Parquet lakehouse (optional)', track: 'core', status: 'TESTED', proof: 'src/lakehouse/index.ts', note: 'Native allowed_directories, enable_external_access=false, lock_configuration=true; operator-role only.' },
-    { id: 'scaffold', name: 'CLI init & zero-dep create-visra scaffolder', track: 'core', status: 'TESTED', proof: 'packages/create-visra/bin/create-visra.mjs', note: 'Generates chmod 600 .env.local with random secrets, bundle.mjs, schema.sql, compose file, lakehouse/.' },
+    { id: 'scaffold', name: 'CLI init & zero-dep create-visra scaffolder', track: 'core', status: 'TESTED', proof: 'packages/create-visra/bin/create-visra.mjs', note: 'Published to npm as create-visra@1.1.0 (npx create-visra); generates chmod 600 .env.local with random secrets, bundle.mjs, schema.sql, compose file, lakehouse/.' },
     { id: 'watch-cli', name: 'Live ops CLI watcher (visra --role=cli watch)', track: 'core', status: 'TESTED', proof: 'src/watch/index.ts', note: 'Polls /readyz, cluster status, approvals, UNKNOWN_OUTCOME queue, and jobs with transition alerts, --once, --json, and --fail-on-frozen.' },
     { id: 'mcp', name: 'Bounded MCP stdio server', track: 'core', status: 'TESTED', proof: 'src/main.ts', note: 'Exposes visibility-scoped search and governed single-effect action tools with token revocation check.' },
     { id: 'ir', name: 'One-way IR export & LossReport audit', track: 'core', status: 'TESTED', proof: 'src/export/index.ts', note: 'Blocks opaque closures unless --allow-lossy is passed and logs export audit records.' },
@@ -63,7 +63,7 @@ window.VISRA_WATCH_DATA = {
     { id: 'launch-doc', name: 'Fact-checked launch draft (anti-hype check.py PASS)', track: 'cloud', status: 'TESTED', proof: 'docs/launch-post.md', note: 'Passes unmodified check.py gate; ready for manual review before posting.' },
     { id: 'helm', name: 'Hardened Kubernetes Helm chart (api, worker, reconciler)', track: 'cloud', status: 'CODE_ONLY', proof: 'infra/helm/visra/Chart.yaml', note: 'Passes helm lint --strict and kubeconform in CI; not deployed to a live cluster.' },
     { id: 'terraform', name: 'AWS, GCP & Azure Terraform modules', track: 'cloud', status: 'CODE_ONLY', proof: 'infra/terraform/', note: 'Passes terraform fmt -check and validate in CI; not applied to real cloud accounts.' },
-    { id: 'npm-pub', name: 'Publish create-visra to public npm registry', track: 'cloud', status: 'PLANNED', proof: 'packages/create-visra/README.md', note: 'Blocked on maintainer npm login && npm publish --access public (currently returns 404 on npm).' },
+    { id: 'npm-pub', name: 'Publish create-visra to public npm registry', track: 'cloud', status: 'TESTED', proof: 'packages/create-visra/package.json', note: 'Live at npmjs.com/package/create-visra (1.1.0); verified end-to-end via npx create-visra@1.1.0 and loadDomainBundleFromPath().' },
     { id: 'ghcr', name: 'Prebuilt GHCR container images on git tags', track: 'cloud', status: 'TESTED', proof: '.github/workflows/release-image.yml', note: 'Live linux/amd64 image ghcr.io/eleshvaishnav/visra:1.1.0 (:1.1, :latest) pushed, CLI smoke-tested, and anonymously pullable (HTTP 200).' },
     { id: 'live-cloud', name: 'Live cloud validation (EKS/GKE/AKS, real S3, real IdP)', track: 'cloud', status: 'PLANNED', proof: 'CLOUD_ROADMAP.md', note: 'No real cloud deployments run yet.' },
     { id: 'demo-inst', name: 'Public hosted demo & 20-minute real-domain examples', track: 'cloud', status: 'PLANNED', proof: 'README.md', note: 'No live public sandbox instance yet.' },
@@ -77,7 +77,6 @@ window.VISRA_WATCH_DATA = {
     'Multi-system distributed write sagas (invariant I3 caps actions at one external mutation).',
   ],
   limits: [
-    'create-visra is in-repo only; running npx create-visra from npm returns 404 until published.',
     'Parquet files inside VISRA_LAKEHOUSE_DIR have no per-row Postgres markings, so lakehouse endpoints require admin or visra_operator role.',
     'External writes bypassing Visra break the write fence; Visra cannot stop duplicate effects if another system writes directly.',
     'Software guardrails cannot prevent inference across aggregate queries or untrusted text stored inside trusted ERP columns.',
@@ -91,10 +90,9 @@ window.VISRA_WATCH_DATA = {
     'Full strict-CSP workspace UI (8 tabs + Assistant) with zero innerHTML and zero localStorage.',
     'Optional embedded DuckDB/Parquet lakehouse sandboxed via allowed_directories and lock_configuration=true.',
     'Cluster Layer 1 (leader leases, SKIP LOCKED queue, replicas, /metrics), W3C traceparent logs, prebuilt GHCR images (linux/amd64), CI-validated Helm and Terraform.',
-    'Zero-dependency packages/create-visra scaffolder, local Visra Watch CLI, and anti-hype verified launch post draft.',
+    'Published create-visra@1.1.0 on npm, prebuilt GHCR images (linux/amd64), local Visra Watch CLI, Visra Watch Pages site, and anti-hype verified launch post draft.',
   ],
   goalSummary: [
-    'Publish create-visra to npm.',
     'Run live end-to-end validation against real AWS/GCP/Azure, S3/R2 buckets, and Okta/Entra/Keycloak.',
     'Add OIDC browser SSO sessions, scheduled incremental pipeline syncs, and row-level lakehouse markings.',
     'Ship a hosted sandbox demo and realistic domain walkthroughs that attract external users and contributors.',
@@ -106,13 +104,13 @@ window.VISRA_WATCH_DATA = {
       label: 'Local Dev',
       verdict: 'Ready today (tested on macOS arm64 + Linux CI)',
       points: [
-        'Run PostgreSQL 17 + Node 24+ with npm run cli -- init ./my-domain.',
+        'Run npx create-visra ./my-visra-app or use PostgreSQL 17 + Node 24+ from source.',
         'Optional DuckDB/Parquet analytics work out of the box when VISRA_LAKEHOUSE_DIR is set.',
-        'Caveat: npx create-visra is not on npm yet; run from the cloned repo.',
+        'Prebuilt linux/amd64 image ghcr.io/eleshvaishnav/visra:1.1.0 is publicly pullable.',
       ],
       filterTrack: 'core',
       filterStatus: 'TESTED',
-      snippet: 'git clone https://github.com/EleshVaishnav/Visra.git && cd Visra && npm install && npm run build && node dist/src/main.js --role=cli init ./my-domain',
+      snippet: 'npx create-visra ./my-visra-app',
     },
     {
       id: 'team-pg',

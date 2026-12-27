@@ -29,16 +29,19 @@ Most open-source “Foundry clones” and AI-agent frameworks build the flashy U
 Scaffold a standalone domain workspace (keeps `src/` 100% fail-closed with zero hardcoded demo objects):
 
 ```bash
+# Scaffold a standalone domain workspace via npm (zero dependencies)
+npx create-visra ./my-visra-app
+
+# Pull the prebuilt container image (linux/amd64, built on v* git tags)
+docker pull ghcr.io/eleshvaishnav/visra:1.1.0
+
+# Or run from source:
 git clone https://github.com/EleshVaishnav/Visra.git
 cd Visra
 npm install && npm run build
 
 # 1. Scaffold a real starter domain bundle + Postgres schema
 node dist/src/main.js --role=cli init ./my-domain
-# (Or run the standalone zero-dep scaffolder in-repo; not yet published to npm:)
-# node packages/create-visra/bin/create-visra.mjs ./my-visra-app
-# Prebuilt GHCR image (linux/amd64, publicly pullable, built on v* tags):
-# docker pull ghcr.io/eleshvaishnav/visra:1.1.0
 
 # 2. Configure PostgreSQL 17 (separate visra & SELECT-only visra_ro roles)
 cp .env.example .env.local   # fill real passwords + 32-byte signing key
@@ -84,7 +87,7 @@ Every tab runs under strict CSP (`default-src 'self'; script-src 'self'; style-s
 - **Cluster Layer 1 — Horizontal Scale Core (`v0.7.0`):** Multi-node runtime on PostgreSQL 17 ([`CLOUD_ROADMAP.md`](CLOUD_ROADMAP.md)): monotonic fencing-token leader election (`visra_leader_leases`), node heartbeat registry (`visra_cluster_nodes`), `FOR UPDATE SKIP LOCKED` job queue with retries/backoff/DLQ (`visra_job_queue`), optional read-replica round-robin routing (`DATABASE_READ_REPLICA_URLS`), `--role=worker` mode, Kubernetes `/healthz` + `/readyz` probes, and auth-gated Prometheus `/metrics`.
 - **Cluster Layer 2 — Kubernetes & Observability (`v0.8.0`):** Hardened Helm chart (`infra/helm/visra/`) separating `api`, `worker`, and leader-elected `reconciler` Deployments (non-root `runAsUser: 1000`, `readOnlyRootFilesystem: true`, `drop: ["ALL"]`, HPA, PDB, split egress/API-ingress `NetworkPolicy`, optional `ServiceMonitor`), zero-dep W3C `traceparent` propagation + secret-redacting structured JSON logs (`src/observability/index.ts`), and CI `helm lint --strict` + `kubeconform` validation.
 - **Cluster Layers 3 & 4 — S3 SigV4, OIDC/JWKS & Multi-Cloud Terraform (`v1.0.0`):** Zero-dep S3-compatible object storage connector (`src/storage/s3.ts`: AWS S3 / GCS Interop / MinIO / R2, CSV/JSON/NDJSON, `POST /api/v1/connectors/s3`), zero-dep RS256 OIDC/JWKS verifier (`src/policy/oidc.ts`), and AWS/GCP/Azure Terraform modules (`infra/terraform/`) validated in CI via `terraform fmt -check` + `terraform validate`.
-- **DuckDB/Parquet Lakehouse & Scaffolder (`v1.1.0`):** Optional `@duckdb/node-api` analytical engine (`src/lakehouse/index.ts`) sandboxed with `allowed_directories`, `enable_external_access = false`, and `lock_configuration = true` (`GET /api/v1/lakehouse/files`, `POST /api/v1/lakehouse/export-dataset`, `POST /api/v1/lakehouse/query`), zero-dep `packages/create-visra` workspace generator (in-repo; not yet published to npm), and an `anti-hype`-checked launch draft at `docs/launch-post.md`.
+- **DuckDB/Parquet Lakehouse & Scaffolder (`v1.1.0`):** Optional `@duckdb/node-api` analytical engine (`src/lakehouse/index.ts`) sandboxed with `allowed_directories`, `enable_external_access = false`, and `lock_configuration = true` (`GET /api/v1/lakehouse/files`, `POST /api/v1/lakehouse/export-dataset`, `POST /api/v1/lakehouse/query`), zero-dep `create-visra` on npm (`npx create-visra`), prebuilt GHCR image (`ghcr.io/eleshvaishnav/visra:1.1.0`), **Visra Watch** (`site/` + `src/watch/`), and an `anti-hype`-checked launch draft at `docs/launch-post.md`.
 
 ---
 

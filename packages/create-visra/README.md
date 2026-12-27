@@ -2,9 +2,15 @@
 
 Zero-dependency CLI scaffolder for a standalone Visra domain workspace.
 
-> **Registry status:** This package lives inside the Visra repository (`packages/create-visra`) and is **not yet published to npm**.
+> **Registry status:** Published to npm as **`create-visra@1.1.0`** (`npx create-visra ./my-visra-app`).
 
-## Run locally
+## Quickstart
+
+```bash
+npx create-visra ./my-visra-app
+```
+
+## Run locally from the Visra repo
 
 ```bash
 node packages/create-visra/bin/create-visra.mjs ./my-visra-app
