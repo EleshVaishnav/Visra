@@ -373,7 +373,7 @@ test('Live PG17 + HTTP: OIDC PKCE SSO cookies, CSRF block, logout revocation, an
     const schemaJson = (await schemaRes.json()) as {
       value: { version: string; actor: { actorId: string }; features: { oidcSso: boolean; pipelineSchedules: boolean; lakehouseRowMarkings: boolean } };
     };
-    assert.equal(schemaJson.value.version, '1.2.0');
+    assert.equal(schemaJson.value.version, '1.3.0');
     assert.equal(schemaJson.value.actor.actorId, 'oidc:alice-sso');
     assert.equal(schemaJson.value.features.oidcSso, true);
     assert.equal(schemaJson.value.features.pipelineSchedules, true);

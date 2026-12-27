@@ -16,8 +16,9 @@
 | **Cluster Layers 3 & 4 · S3 SigV4, OIDC/JWKS & Multi-Cloud Terraform** | Pure Node `crypto` AWS SigV4 S3-compatible connector (`src/storage/s3.ts`, CSV/JSON/NDJSON, `migrations/007_visra_s3_sources.sql`), zero-dep RS256 OIDC/JWKS verifier (`src/policy/oidc.ts`), AWS/GCP/Azure Terraform modules (`infra/terraform/`), and CI `terraform fmt` + `terraform validate`. | **DONE (`v1.0.0`)** |
 | **Lakehouse & Onboarding (`v1.1.0`)** | Optional embedded DuckDB + Parquet analytical lakehouse (`src/lakehouse/index.ts`, `@duckdb/node-api` `optionalDependency`, native `allowed_directories` + `lock_configuration` sandbox, `GET /api/v1/lakehouse/files`, `POST /api/v1/lakehouse/export-dataset`, `POST /api/v1/lakehouse/query`), zero-dep `packages/create-visra` scaffolder (now live on npm as `create-visra@1.1.0`), sharpened README positioning, and `anti-hype`-checked `docs/launch-post.md`. | **DONE (`v1.1.0`)** |
 | **SSO, Incremental Syncs & Row-Level Lakehouse (`v1.2.0`)** | OIDC browser SSO (`src/policy/sso.ts`: S256 PKCE, `visra_sso_flows` revoked from `visra_ro`, `HttpOnly; SameSite=Lax` cookies, CSRF guard, logout revocation), scheduled incremental pipeline syncs with watermark tracking & `FOR UPDATE SKIP LOCKED` claims (`migrations/008_visra_v12_features.sql`, `/api/v1/pipeline-schedules`), and fail-closed row-level Parquet markings inside DuckDB (`src/lakehouse/index.ts`). Also shipped GHCR image workflow, **Visra Watch** (`site/` + `src/watch/`), and live SeaweedFS S3 + Keycloak 26 CI smoke tests. | **DONE (`v1.2.0`)** |
+| **Operational Apps Builder (`v1.3.0`)** | Declarative **Apps** tab inside `/ui` persisted in `visra_saved_views` (`migrations/009_visra_apps.sql`, `kind='app'`), with `validateAppConfig()` (`kpi_count`, `bar_chart` using CSP-pure `<progress>`, `object_table`, governed `action_button`, max 12 widgets), strict visibility isolation (`404` on cross-marking delete), plus interactive browser Sandbox (`site/sandbox/`), `examples/{supply-chain,incident-ops}`, and `CONTRIBUTING.md`. | **DONE (`v1.3.0`)** |
 
-## Post-`v1.2.0` Candidates (Driven by Real User Feedback)
+## Post-`v1.3.0` Candidates (Driven by Real User Feedback)
 - Live cloud validation against real AWS/GCP/Azure, S3/R2 buckets, and Okta/Entra
-- Hosted public sandbox demo & realistic domain examples
-- Low-code operational app builder (Workshop/Contour)
+- Hosted live PostgreSQL sandbox (if community demand warrants server hosting)
+- Multi-arch `linux/arm64` GHCR container images

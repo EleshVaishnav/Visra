@@ -25,6 +25,10 @@ const VIEW_META = {
     title: 'Analytics',
     subtitle: 'Count and compare visible object or dataset groups using the read-only role.',
   },
+  apps: {
+    title: 'Operational Apps',
+    subtitle: 'Build and run visibility-scoped dashboards with KPI cards, charts, tables, and governed actions.',
+  },
   assistant: {
     title: 'Assistant',
     subtitle: 'Investigate visible ontology data with bounded tools and queue human-reviewed action proposals.',
@@ -76,6 +80,17 @@ const state = {
   analyticsTarget: '',
   analyticsColumn: '',
   analyticsData: null,
+  selectedAppId: '',
+  appDraftTitle: '',
+  appDraftDesc: '',
+  appDraftWidgets: [],
+  appWidgetType: 'kpi_count',
+  appWidgetLabel: '',
+  appWidgetTarget: '',
+  appWidgetSourceKind: 'object',
+  appWidgetGroupBy: '',
+  appWidgetLimit: 10,
+  appWidgetData: {},
   aipRuns: [],
   aipActiveRun: null,
   aipPending: false,
@@ -1945,6 +1960,432 @@ async function refreshSavedViews() {
   state.savedViews = views || [];
   renderExplorer();
   renderAnalytics();
+  renderApps();
+}
+
+// ---------- Operational Apps Builder & Runner (v1.3.0) ----------
+
+function getSavedApps() {
+  return (state.savedViews || []).filter((v) => v.kind === 'app');
+}
+
+async function loadAppWidgetData(app) {
+  const widgets = Array.isArray(app?.config?.widgets) ? app.config.widgets : [];
+  await Promise.all(
+    widgets.map(async (w) => {
+      try {
+        if (w.type === 'kpi_count') {
+          const res = await api(`/api/v1/objects/${encodeURIComponent(w.targetType)}/search`, {
+            method: 'POST',
+            body: JSON.stringify({ filters: [], limit: 1 }),
+          });
+          state.appWidgetData[w.id] = { ok: true, count: res.totalVisibleCount ?? 0 };
+        } else if (w.type === 'bar_chart') {
+          const endpoint =
+            w.sourceKind === 'dataset'
+              ? `/api/v1/datasets/${encodeURIComponent(w.target)}/aggregate`
+              : `/api/v1/objects/${encodeURIComponent(w.target)}/aggregate`;
+          const res = await api(endpoint, {
+            method: 'POST',
+            body: JSON.stringify({ groupBy: w.groupBy }),
+          });
+          state.appWidgetData[w.id] = { ok: true, buckets: res.buckets || [] };
+        } else if (w.type === 'object_table') {
+          const res = await api(`/api/v1/objects/${encodeURIComponent(w.targetType)}/search`, {
+            method: 'POST',
+            body: JSON.stringify({ filters: [], limit: Math.min(25, Math.max(1, Number(w.limit || 10))) }),
+          });
+          state.appWidgetData[w.id] = { ok: true, items: res.items || [] };
+        }
+      } catch (e) {
+        state.appWidgetData[w.id] = { ok: false, error: e.message };
+      }
+    }),
+  );
+  renderApps();
+}
+
+function renderAppWidgetCard(w) {
+  const card = mk('div', 'app-widget-card');
+  const head = mk('div', 'app-widget-head');
+  head.append(mk('span', 'app-widget-title', w.label), mk('span', 'pill info', w.type));
+  card.append(head);
+
+  if (w.type === 'action_button') {
+    const actionDef = (state.schema?.actionTypes || []).find((a) => a.actionName === w.actionName);
+    if (!actionDef) {
+      card.append(mk('p', 'note-box', `Action "${w.actionName}" is not registered in this domain bundle.`));
+      return card;
+    }
+    const form = mk('form', 'field-row');
+    const paramInputs = {};
+    for (const p of actionDef.params || []) {
+      const inp = mk('input', '');
+      inp.type = 'text';
+      inp.placeholder = p.name;
+      inp.required = Boolean(p.required);
+      paramInputs[p.name] = inp;
+      form.append(mkField(`app-act-${w.id}-${p.name}`, p.name, inp));
+    }
+    const resultNote = mk('div', 'note-box hidden', '');
+    const submitBtn = mk('button', 'btn primary', `Run ${actionDef.actionName}`);
+    submitBtn.type = 'submit';
+    form.append(submitBtn, resultNote);
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const params = {};
+      for (const [k, inp] of Object.entries(paramInputs)) {
+        params[k] = inp.value.trim();
+      }
+      try {
+        const res = await api(`/api/v1/actions/${encodeURIComponent(actionDef.actionName)}/execute`, {
+          method: 'POST',
+          body: JSON.stringify({
+            idempotencyKey: randomKey(`app-${actionDef.actionName}`),
+            params,
+            envelope: {
+              touchedUntrustedFreeText: false,
+              touchedExternalDocs: false,
+              isAgentCaller: false,
+              taintSources: [],
+            },
+          }),
+        });
+        resultNote.textContent = `State: ${res.state || 'OK'}`;
+        resultNote.classList.remove('hidden');
+        showBanner(`Action ${actionDef.actionName} executed (${res.state || 'OK'}).`, 'ok');
+      } catch (e) {
+        resultNote.textContent = e.message;
+        resultNote.classList.remove('hidden');
+        showBanner(e.message, 'err');
+      }
+    });
+    card.append(form);
+    return card;
+  }
+
+  const data = state.appWidgetData[w.id];
+  if (!data) {
+    card.append(mk('p', 'note-box', 'Click Refresh app to load live data.'));
+    return card;
+  }
+  if (!data.ok) {
+    card.append(mk('p', 'note-box', data.error || 'Failed to load widget'));
+    return card;
+  }
+
+  if (w.type === 'kpi_count') {
+    card.append(mk('div', 'app-kpi-value', String(data.count ?? 0)));
+    card.append(mk('div', 'note-box', `Visible ${w.targetType} records (pre-pagination policy applied)`));
+  } else if (w.type === 'bar_chart') {
+    const buckets = data.buckets || [];
+    if (buckets.length === 0) {
+      card.append(mk('p', 'note-box', 'No visible rows to aggregate.'));
+    } else {
+      const maxVal = Math.max(1, ...buckets.map((b) => Number(b.count || 0)));
+      const list = mk('div', 'app-bar-list');
+      for (const b of buckets) {
+        const row = mk('div', 'app-bar-row');
+        const prog = mk('progress', 'app-bar-progress');
+        prog.max = maxVal;
+        prog.value = Math.max(0, Number(b.count || 0));
+        prog.setAttribute('aria-label', `${b.bucket}: ${b.count}`);
+        row.append(mk('span', '', b.bucket), prog, mk('span', '', String(b.count)));
+        list.append(row);
+      }
+      card.append(list);
+    }
+  } else if (w.type === 'object_table') {
+    const items = data.items || [];
+    if (items.length === 0) {
+      card.append(mk('p', 'note-box', `No visible ${w.targetType} rows.`));
+    } else {
+      const cols = Object.keys(items[0]).slice(0, 5);
+      const wrap = mk('div', 'table-wrap');
+      const tbl = mk('table', '');
+      const thead = mk('thead', '');
+      const hr = mk('tr', '');
+      for (const c of cols) hr.append(mk('th', '', c));
+      thead.append(hr);
+      const tbody = mk('tbody', '');
+      for (const row of items) {
+        const tr = mk('tr', '');
+        for (const c of cols) {
+          tr.append(mk('td', '', row[c] === null || row[c] === undefined ? '' : String(row[c])));
+        }
+        tbody.append(tr);
+      }
+      tbl.append(thead, tbody);
+      wrap.append(tbl);
+      card.append(wrap);
+    }
+  }
+  return card;
+}
+
+function renderApps() {
+  const panel = el('panel-apps');
+  if (!panel) return;
+  panel.replaceChildren();
+  if (!state.schema) return;
+
+  const apps = getSavedApps();
+  if (!state.selectedAppId && apps.length > 0) {
+    state.selectedAppId = apps[0].viewId;
+  }
+  const activeApp = apps.find((a) => a.viewId === state.selectedAppId) || null;
+
+  const topGrid = mk('div', 'split-grid');
+
+  // Left: saved apps list
+  const listCard = mk('div', 'card');
+  listCard.append(mk('h2', '', 'Saved apps'));
+  if (apps.length === 0) {
+    listCard.append(mk('p', 'note-box', 'No saved operational apps yet. Build one on the right.'));
+  } else {
+    const stack = mk('div', 'action-list');
+    for (const a of apps) {
+      const btn = mk('button', `action-card${a.viewId === state.selectedAppId ? ' active' : ''}`);
+      btn.type = 'button';
+      const widgets = Array.isArray(a.config?.widgets) ? a.config.widgets : [];
+      btn.append(
+        mk('strong', '', a.config?.title || a.name),
+        mk('span', 'pill', `${widgets.length} widget(s)`),
+      );
+      btn.addEventListener('click', () => {
+        state.selectedAppId = a.viewId;
+        state.appWidgetData = {};
+        void loadAppWidgetData(a);
+      });
+      stack.append(btn);
+    }
+    listCard.append(stack);
+  }
+  topGrid.append(listCard);
+
+  // Right: declarative builder
+  const builderCard = mk('div', 'card');
+  builderCard.append(mk('h2', '', 'Create operational app'));
+  const titleInp = mk('input', '');
+  titleInp.type = 'text';
+  titleInp.placeholder = 'e.g. EU Supply Chain Desk';
+  titleInp.value = state.appDraftTitle;
+  titleInp.addEventListener('input', () => { state.appDraftTitle = titleInp.value; });
+
+  const descInp = mk('input', '');
+  descInp.type = 'text';
+  descInp.placeholder = 'Short purpose note (optional)';
+  descInp.value = state.appDraftDesc;
+  descInp.addEventListener('input', () => { state.appDraftDesc = descInp.value; });
+
+  builderCard.append(
+    mkField('app-draft-title', 'App title', titleInp),
+    mkField('app-draft-desc', 'Description', descInp),
+  );
+
+  // Add widget controls
+  const objTypes = (state.schema.objectTypes || []).map((o) => o.typeName);
+  const dsNames = (state.datasets || []).map((d) => d.name);
+  const actNames = (state.schema.actionTypes || []).map((a) => a.actionName);
+
+  const wTypeSel = mk('select', '');
+  for (const t of ['kpi_count', 'bar_chart', 'object_table', 'action_button']) {
+    const opt = mk('option', '', t);
+    opt.value = t;
+    if (state.appWidgetType === t) opt.selected = true;
+    wTypeSel.append(opt);
+  }
+  wTypeSel.addEventListener('change', () => {
+    state.appWidgetType = wTypeSel.value;
+    state.appWidgetTarget = '';
+    renderApps();
+  });
+
+  const wLabelInp = mk('input', '');
+  wLabelInp.type = 'text';
+  wLabelInp.placeholder = 'Widget heading';
+  wLabelInp.value = state.appWidgetLabel;
+  wLabelInp.addEventListener('input', () => { state.appWidgetLabel = wLabelInp.value; });
+
+  builderCard.append(
+    mkField('app-w-type', 'Widget type', wTypeSel),
+    mkField('app-w-label', 'Widget label', wLabelInp),
+  );
+
+  const targetChoices =
+    state.appWidgetType === 'action_button'
+      ? actNames
+      : state.appWidgetType === 'bar_chart' && state.appWidgetSourceKind === 'dataset'
+        ? dsNames
+        : objTypes;
+
+  if (state.appWidgetType === 'bar_chart') {
+    const skSel = mk('select', '');
+    for (const sk of ['object', 'dataset']) {
+      const opt = mk('option', '', sk);
+      opt.value = sk;
+      if (state.appWidgetSourceKind === sk) opt.selected = true;
+      skSel.append(opt);
+    }
+    skSel.addEventListener('change', () => {
+      state.appWidgetSourceKind = skSel.value;
+      state.appWidgetTarget = '';
+      renderApps();
+    });
+    builderCard.append(mkField('app-w-sk', 'Chart source', skSel));
+  }
+
+  if (!state.appWidgetTarget && targetChoices.length > 0) {
+    state.appWidgetTarget = targetChoices[0];
+  }
+  const targetSel = mk('select', '');
+  for (const choice of targetChoices) {
+    const opt = mk('option', '', choice);
+    opt.value = choice;
+    if (state.appWidgetTarget === choice) opt.selected = true;
+    targetSel.append(opt);
+  }
+  targetSel.addEventListener('change', () => { state.appWidgetTarget = targetSel.value; });
+  builderCard.append(
+    mkField(
+      'app-w-target',
+      state.appWidgetType === 'action_button' ? 'Action' : 'Target',
+      targetSel,
+    ),
+  );
+
+  if (state.appWidgetType === 'bar_chart') {
+    const gbInp = mk('input', '');
+    gbInp.type = 'text';
+    gbInp.placeholder = 'Column / field name (e.g. status)';
+    gbInp.value = state.appWidgetGroupBy;
+    gbInp.addEventListener('input', () => { state.appWidgetGroupBy = gbInp.value; });
+    builderCard.append(mkField('app-w-groupby', 'Group by field', gbInp));
+  }
+
+  const addWBtn = mk('button', 'btn', 'Add widget');
+  addWBtn.type = 'button';
+  addWBtn.addEventListener('click', () => {
+    const label = state.appWidgetLabel.trim() || `${state.appWidgetType}: ${state.appWidgetTarget}`;
+    if (!state.appWidgetTarget) {
+      showBanner('Select a target before adding a widget.', 'err');
+      return;
+    }
+    if (state.appDraftWidgets.length >= 12) {
+      showBanner('Maximum 12 widgets per app.', 'err');
+      return;
+    }
+    if (state.appWidgetType === 'kpi_count') {
+      state.appDraftWidgets.push({ type: 'kpi_count', label, targetType: state.appWidgetTarget });
+    } else if (state.appWidgetType === 'bar_chart') {
+      if (!state.appWidgetGroupBy.trim()) {
+        showBanner('Enter a group by field for bar_chart.', 'err');
+        return;
+      }
+      state.appDraftWidgets.push({
+        type: 'bar_chart',
+        label,
+        sourceKind: state.appWidgetSourceKind,
+        target: state.appWidgetTarget,
+        groupBy: state.appWidgetGroupBy.trim(),
+      });
+    } else if (state.appWidgetType === 'object_table') {
+      state.appDraftWidgets.push({ type: 'object_table', label, targetType: state.appWidgetTarget, limit: 10 });
+    } else {
+      state.appDraftWidgets.push({ type: 'action_button', label, actionName: state.appWidgetTarget });
+    }
+    state.appWidgetLabel = '';
+    renderApps();
+  });
+
+  const draftList = mk('div', 'draft-widget-list');
+  state.appDraftWidgets.forEach((w, idx) => {
+    const item = mk('div', 'draft-widget-item');
+    item.append(mk('span', '', `${w.label} (${w.type})`));
+    const rm = mk('button', 'btn ghost', 'Remove');
+    rm.type = 'button';
+    rm.addEventListener('click', () => {
+      state.appDraftWidgets.splice(idx, 1);
+      renderApps();
+    });
+    item.append(rm);
+    draftList.append(item);
+  });
+
+  const saveBtn = mk('button', 'btn primary', 'Save app to PostgreSQL');
+  saveBtn.type = 'button';
+  saveBtn.addEventListener('click', async () => {
+    const title = state.appDraftTitle.trim();
+    if (!title || state.appDraftWidgets.length === 0) {
+      showBanner('Enter an app title and add at least one widget.', 'err');
+      return;
+    }
+    try {
+      const saved = await api('/api/v1/views', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: title,
+          kind: 'app',
+          config: {
+            title,
+            ...(state.appDraftDesc.trim() ? { description: state.appDraftDesc.trim() } : {}),
+            widgets: state.appDraftWidgets,
+          },
+          visibilityMarkings: JSON.parse(defaultMarkingsJson()),
+        }),
+      });
+      state.appDraftTitle = '';
+      state.appDraftDesc = '';
+      state.appDraftWidgets = [];
+      state.selectedAppId = saved.viewId;
+      state.appWidgetData = {};
+      await refreshSavedViews();
+      await loadAppWidgetData(saved);
+      showBanner(`Saved operational app "${title}".`, 'ok');
+    } catch (e) {
+      showBanner(e.message, 'err');
+    }
+  });
+
+  const btnRow = mk('div', 'btn-row');
+  btnRow.append(addWBtn, saveBtn);
+  builderCard.append(draftList, btnRow);
+  topGrid.append(builderCard);
+  panel.append(topGrid);
+
+  if (activeApp) {
+    const runnerCard = mk('div', 'card');
+    const rHead = mk('div', 'btn-row');
+    rHead.append(mk('h2', '', activeApp.config?.title || activeApp.name));
+    const spacer = mk('div', 'spacer');
+    const runBtn = mk('button', 'btn primary', 'Refresh app');
+    runBtn.type = 'button';
+    runBtn.addEventListener('click', () => { void loadAppWidgetData(activeApp); });
+    const delBtn = mk('button', 'btn danger', 'Delete app');
+    delBtn.type = 'button';
+    delBtn.addEventListener('click', async () => {
+      try {
+        await api(`/api/v1/views/${encodeURIComponent(activeApp.viewId)}`, { method: 'DELETE' });
+        state.selectedAppId = '';
+        state.appWidgetData = {};
+        await refreshSavedViews();
+        showBanner('Deleted operational app.', 'ok');
+      } catch (e) {
+        showBanner(e.message, 'err');
+      }
+    });
+    rHead.append(spacer, runBtn, delBtn);
+    runnerCard.append(rHead);
+    if (activeApp.config?.description) {
+      runnerCard.append(mk('p', 'note-box', activeApp.config.description));
+    }
+    const grid = mk('div', 'apps-grid');
+    for (const w of Array.isArray(activeApp.config?.widgets) ? activeApp.config.widgets : []) {
+      grid.append(renderAppWidgetCard(w));
+    }
+    runnerCard.append(grid);
+    panel.append(runnerCard);
+  }
 }
 
 async function refreshAipRuns() {
@@ -1979,6 +2420,7 @@ async function refreshAll() {
     ]);
     renderActions();
     renderAnalytics();
+    renderApps();
     renderAssistant();
   } catch (e) {
     showBanner(e.message, 'err');
@@ -2034,6 +2476,11 @@ el('disconnect-btn').addEventListener('click', () => {
   state.runs = [];
   state.lineage = { nodes: [], edges: [] };
   state.analyticsData = null;
+  state.selectedAppId = '';
+  state.appDraftTitle = '';
+  state.appDraftDesc = '';
+  state.appDraftWidgets = [];
+  state.appWidgetData = {};
   state.aipRuns = [];
   state.aipActiveRun = null;
   state.aipPending = false;

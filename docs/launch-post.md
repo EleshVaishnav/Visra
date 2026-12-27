@@ -1,4 +1,4 @@
-# Visra `v1.2.0` Launch Post (Anti-Hype Checked)
+# Visra `v1.3.0` Launch Post (Anti-Hype Checked)
 
 > Draft only. Review before posting anywhere.
 
@@ -9,7 +9,7 @@
 | Journal-first action ledger with `FOR UPDATE` write fences and `UNKNOWN_OUTCOME` handling | `TESTED` | `src/ledger/pg-store.ts`, `tests/live-postgres.test.ts`, `tests/stage2-ontology-pipelines.test.ts` (12-way race test passed locally on PG17) |
 | Separate `visra` and `SELECT`-only `visra_ro` PostgreSQL roles with pre-pagination visibility checks | `TESTED` | `src/query/index.ts`, `tests/oracle-and-taint.test.ts`, `tests/live-postgres.test.ts` |
 | Action-side taint gate blocks high-impact tainted agent writes unless approved with matching `planHash` | `TESTED` | `src/taint/index.ts`, `tests/oracle-and-taint.test.ts`, `tests/stage4-aip.test.ts` |
-| OIDC browser SSO (PKCE S256, `HttpOnly; SameSite=Lax` cookie, CSRF guard, logout revocation), scheduled incremental watermark syncs (`FOR UPDATE SKIP LOCKED`), and row-level DuckDB/Parquet markings | `TESTED` | `src/policy/sso.ts`, `src/pipelines/index.ts`, `src/lakehouse/index.ts`, `migrations/008_visra_v12_features.sql`, `tests/v12-features.test.ts` (55/55 tests passing locally on PG17 + DuckDB `v2.0.1`) |
+| OIDC browser SSO (PKCE S256, `HttpOnly; SameSite=Lax` cookie, CSRF guard, logout revocation), scheduled incremental watermark syncs (`FOR UPDATE SKIP LOCKED`), row-level DuckDB/Parquet markings, and declarative Operational Apps builder (`kind='app'`) | `TESTED` | `src/policy/sso.ts`, `src/pipelines/index.ts`, `src/lakehouse/index.ts`, `src/views/index.ts`, `migrations/008_visra_v12_features.sql`, `migrations/009_visra_apps.sql`, `tests/v12-features.test.ts`, `tests/v13-apps.test.ts` (59/59 tests passing locally on PG17 + DuckDB `v2.0.1`) |
 | Zero-dependency `create-visra@1.1.0` scaffolder published on npm (`npx create-visra`) generates `.env.local` (`chmod 600`), `bundle.mjs`, `schema.sql`, `docker-compose.yml`, and `lakehouse/` and passes Visra's loader | `TESTED` | `packages/create-visra/bin/create-visra.mjs`, `tests/lakehouse-and-create-visra.test.ts`, live `npx --yes --prefer-online create-visra@1.1.0` (`LOADER_OK: true`) |
 | Prebuilt GHCR container image `ghcr.io/eleshvaishnav/visra:1.1.0` (`linux/amd64`) built on `v*` git tags | `TESTED` | `.github/workflows/release-image.yml`, run `52075736898`, anonymous manifest check `HTTP 200` |
 | Multi-provider AIP REST client (Gemini Interactions, OpenAI, Anthropic, Ollama) | `MOCKED` (HTTP fixtures) / Gemini live in `v0.5.0` | `src/aip/index.ts`, `tests/stage4-aip.test.ts` (all 4 providers mocked in test suite; OpenAI, Anthropic, and Ollama not run live in this session) |
@@ -21,7 +21,7 @@
 
 ## Draft
 
-I built Visra (`v1.2.0`, Apache-2.0): an open-source Foundry-style ontology and action firewall for AI agents, written in TypeScript on PostgreSQL 17 with an optional embedded DuckDB/Parquet lakehouse.
+I built Visra (`v1.3.0`, Apache-2.0): an open-source Foundry-style ontology and action firewall for AI agents, written in TypeScript on PostgreSQL 17 with an optional embedded DuckDB/Parquet lakehouse.
 
 Repo: https://github.com/EleshVaishnav/Visra
 
@@ -43,7 +43,7 @@ Visra combines typed ontology objects, SQL pipelines, and an action ledger with 
 - Field-level and execution-envelope taint gating blocks tainted high-impact agent writes unless a human approves the exact canonical `planHash`. [proof: src/taint/index.ts]
 - Persistent link graph (`create`, `delete`, bounded visibility-scoped BFS), CSV/REST/Postgres connectors, safe read-only `SELECT`/`WITH` SQL pipelines, lineage DAG, and saved views. [proof: src/pipelines/index.ts]
 - Optional DuckDB + Parquet lakehouse (`@duckdb/node-api`) exports Postgres datasets to Parquet with `.meta.json` row-level marking manifests and runs read-only DuckDB queries inside `allowed_directories`, `enable_external_access = false`, and `lock_configuration = true`. [proof: src/lakehouse/index.ts]
-- OIDC browser SSO (`S256` PKCE, one-shot `visra_sso_flows` revoked from `visra_ro`, `HttpOnly; SameSite=Lax` cookie, CSRF guard, logout revocation) and scheduled incremental pipeline syncs with watermark tracking. [proof: src/policy/sso.ts] [proof: migrations/008_visra_v12_features.sql]
+- Declarative Operational Apps builder (`Apps` tab in `/ui`, `migrations/009_visra_apps.sql`) saves visibility-scoped KPI, `<progress>` bar chart, table, and governed action widgets in PostgreSQL. [proof: src/views/index.ts] [proof: ui/app.js]
 - Zero-dependency `create-visra@1.1.0` on npm (`npx create-visra`) generates `.env.local` (`chmod 600` with random CSPRNG secrets), `bundle.mjs`, `schema.sql`, `docker-compose.yml`, and `lakehouse/`. [proof: packages/create-visra/bin/create-visra.mjs]
 - Prebuilt `linux/amd64` container image `ghcr.io/eleshvaishnav/visra:1.1.0` (`:1.1`, `:latest`) published via GitHub Actions and pullable anonymously. [proof: .github/workflows/release-image.yml]
 - Boundary checks enforce zero empty files, no `eval`/`Function`/`exec`/`child_process` inside `src/`, and an acyclic internal module DAG. [proof: scripts/check-boundaries.mjs]

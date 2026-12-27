@@ -242,12 +242,12 @@ export function createVisraHttpHandler(ctx: VisraServerContext): http.RequestLis
 
       // Health & Kubernetes liveness/readiness probes (unauthenticated).
       if (method === 'GET' && url.pathname === '/healthz') {
-        sendJson(res, 200, { status: 'ok', service: 'visra', version: '1.2.0' });
+        sendJson(res, 200, { status: 'ok', service: 'visra', version: '1.3.0' });
         return;
       }
       if (method === 'GET' && (url.pathname === '/health' || url.pathname === '/readyz')) {
         const dbOk = ctx.pingHealth ? await ctx.pingHealth() : true;
-        sendJson(res, dbOk ? 200 : 503, { status: dbOk ? 'ok' : 'degraded', service: 'visra', version: '1.2.0' });
+        sendJson(res, dbOk ? 200 : 503, { status: dbOk ? 'ok' : 'degraded', service: 'visra', version: '1.3.0' });
         return;
       }
 
@@ -457,7 +457,7 @@ export function createVisraHttpHandler(ctx: VisraServerContext): http.RequestLis
         sendJson(res, 200, {
           ok: true,
           value: {
-            version: '1.2.0',
+            version: '1.3.0',
             actor: {
               actorId: token.actorId,
               roles: token.roles,
@@ -473,6 +473,7 @@ export function createVisraHttpHandler(ctx: VisraServerContext): http.RequestLis
               pipelines: Boolean(ctx.pipelines),
               lakehouse: Boolean(ctx.lakehouse),
               views: Boolean(ctx.views),
+              apps: Boolean(ctx.views),
               approvals: Boolean(ctx.approvals),
               aip: Boolean(ctx.aip),
               cluster: Boolean(ctx.cluster && ctx.jobQueue),
@@ -1047,26 +1048,31 @@ export function createVisraHttpHandler(ctx: VisraServerContext): http.RequestLis
         return;
       }
 
-      // v0.6.0: GET /api/v1/views
+      // v0.6.0 / v1.3.0: GET /api/v1/views
       if (method === 'GET' && url.pathname === '/api/v1/views' && ctx.views) {
         const kindParam = url.searchParams.get('kind');
-        const kind = kindParam === 'explorer' || kindParam === 'analytics' ? kindParam : undefined;
+        const kind =
+          kindParam === 'explorer' || kindParam === 'analytics' || kindParam === 'app'
+            ? kindParam
+            : undefined;
         const limitRaw = url.searchParams.get('limit');
         const items = await ctx.views.listViews(token, kind, limitRaw !== null ? Number(limitRaw) : 50);
         sendJson(res, 200, { ok: true, value: items });
         return;
       }
 
-      // v0.6.0: POST /api/v1/views
+      // v0.6.0 / v1.3.0: POST /api/v1/views
       if (method === 'POST' && url.pathname === '/api/v1/views' && ctx.views) {
         const body = await readJsonBody(req);
         if (!body) {
           sendJson(res, 400, err('INVALID_PARAMS', 'Request body must be a JSON object'));
           return;
         }
+        const rawKind = body['kind'];
+        const kind = rawKind === 'analytics' ? 'analytics' : rawKind === 'app' ? 'app' : 'explorer';
         const created = await ctx.views.createView({
           name: typeof body['name'] === 'string' ? body['name'] : '',
-          kind: body['kind'] === 'analytics' ? 'analytics' : 'explorer',
+          kind,
           config: (body['config'] as JsonObject) ?? {},
           visibilityMarkings: (body['visibilityMarkings'] as JsonObject) ?? {},
           token,
@@ -1759,7 +1765,7 @@ function startMcpStdio(ctx: VisraServerContext): void {
           id: parsed.id ?? null,
           result: {
             protocolVersion: '2024-11-05',
-            serverInfo: { name: 'visra', version: '1.2.0' },
+            serverInfo: { name: 'visra', version: '1.3.0' },
             capabilities: { tools: {} },
           },
         }) + '\n',
@@ -2108,7 +2114,7 @@ if (isDirectExecution()) {
           `${role}-${os.hostname()}-${randomUUID().slice(0, 8)}`;
         const sendHeartbeat = () => {
           ctx.cluster
-            ?.heartbeat({ nodeId, role, version: '1.2.0' })
+            ?.heartbeat({ nodeId, role, version: '1.3.0' })
             .catch((e) => console.error('heartbeat error:', e));
         };
         sendHeartbeat();

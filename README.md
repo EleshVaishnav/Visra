@@ -14,7 +14,7 @@ Connect data, model typed ontology objects and links, run read-only SQL pipeline
 
 Most open-source “Foundry clones” and AI-agent frameworks build the flashy UI first and skip the hard correctness problems that make operational systems safe in production. Visra flips that order:
 
-| Problem | Typical OSS Clone / Agent Stack | Visra (`v1.2.0`) |
+| Problem | Typical OSS Clone / Agent Stack | Visra (`v1.3.0`) |
 |---|---|---|
 | Flaky external API write times out | Retries blindly → duplicate side effect | **Journal-first ledger** + canonical `FOR UPDATE` **write fence** (`UNKNOWN_OUTCOME` freezes entity until resolved with evidence) |
 | AI reads prompt-injection text inside a DB column | Executes tool call directly | **Field-level taint gate** — LLM can only queue `PENDING` approvals bound to an exact canonical **`planHash`** |
@@ -78,7 +78,7 @@ Every tab runs under strict CSP (`default-src 'self'; script-src 'self'; style-s
 
 ---
 
-## What's Inside (`v1.2.0`)
+## What's Inside (`v1.3.0`)
 
 - **Core Action & Guardrail Engine (`v0.1.1`):** Journal-first atomic Postgres ledger, `FOR UPDATE` write fences, separate `visra`/`visra_ro` roles, HMAC-SHA256 auth & revocation, taint gate, four-eyes approvals, Zone 1 → Zone 2 staging/promotion, SSRF-guarded HTTP adapter, bounded MCP stdio.
 - **Data, Ontology & SQL Pipelines (`v0.2.0`):** Persistent link graph (`create`, real `delete`, forward/reverse, visibility-scoped multi-hop BFS), RFC-4180 CSV & SSRF-guarded REST JSON connectors, safe read-only `SELECT`/`WITH` SQL pipeline engine (zero `exec()`/`eval()`), lineage DAG, and live 12-way Postgres write-fence race test.
@@ -91,6 +91,7 @@ Every tab runs under strict CSP (`default-src 'self'; script-src 'self'; style-s
 - **Cluster Layers 3 & 4 — S3 SigV4, OIDC/JWKS & Multi-Cloud Terraform (`v1.0.0`):** Zero-dep S3-compatible object storage connector (`src/storage/s3.ts`: AWS S3 / GCS Interop / MinIO / R2, CSV/JSON/NDJSON, `POST /api/v1/connectors/s3`), zero-dep RS256 OIDC/JWKS verifier (`src/policy/oidc.ts`), and AWS/GCP/Azure Terraform modules (`infra/terraform/`) validated in CI via `terraform fmt -check` + `terraform validate`.
 - **DuckDB/Parquet Lakehouse & Scaffolder (`v1.1.0`):** Optional `@duckdb/node-api` analytical engine (`src/lakehouse/index.ts`) sandboxed with `allowed_directories`, `enable_external_access = false`, and `lock_configuration = true` (`GET /api/v1/lakehouse/files`, `POST /api/v1/lakehouse/export-dataset`, `POST /api/v1/lakehouse/query`), zero-dep `create-visra` on npm (`npx create-visra`), prebuilt GHCR image (`ghcr.io/eleshvaishnav/visra:1.1.0`), **Visra Watch** (`site/` + `src/watch/`), and an `anti-hype`-checked launch draft at `docs/launch-post.md`.
 - **SSO, Incremental Syncs & Row-Level Lakehouse (`v1.2.0`):** OIDC Browser SSO with S256 PKCE, `visra_sso_flows` one-shot state (revoked from `visra_ro`), `HttpOnly; SameSite=Lax` session cookies, CSRF guard, and revocation logout (`src/policy/sso.ts`, `/api/v1/auth/sso/{login,callback,logout}`); scheduled incremental pipeline syncs with watermark tracking & `FOR UPDATE SKIP LOCKED` claims (`migrations/008_visra_v12_features.sql`, `/api/v1/pipeline-schedules`); and fail-closed row-level Parquet markings via `.meta.json` sidecars pre-filtered inside DuckDB (`src/lakehouse/index.ts`).
+- **Operational Apps Builder (`v1.3.0`):** Declarative Workshop-style **Apps** tab inside `/ui` persisted in PostgreSQL (`migrations/009_visra_apps.sql`, `kind='app'` on `/api/v1/views`), supporting validated `kpi_count`, `bar_chart` (native `<progress>` bars, zero inline styles), `object_table`, and governed `action_button` widgets under strict CSP and visibility isolation (`src/views/index.ts`, `ui/app.js`).
 
 ---
 
@@ -105,7 +106,7 @@ Every tab runs under strict CSP (`default-src 'self'; script-src 'self'; style-s
 | Connectors, Pipelines & Lineage | `POST /api/v1/connectors/csv`, `POST /api/v1/connectors/rest`, `POST /api/v1/connectors/postgres`, `POST /api/v1/connectors/s3`, `GET /api/v1/datasets`, `GET /api/v1/datasets/:name/rows`, `POST /api/v1/datasets/:name/aggregate`, `GET/POST /api/v1/pipelines`, `POST /api/v1/pipelines/:id/run`, `GET /api/v1/pipeline-runs`, `GET/POST /api/v1/pipeline-schedules`, `PATCH/DELETE /api/v1/pipeline-schedules/:id`, `POST /api/v1/pipeline-schedules/:id/run`, `GET /api/v1/lineage` |
 | Lakehouse (`v1.1.0`/`v1.2.0`, optional) | `GET /api/v1/lakehouse/files`, `POST /api/v1/lakehouse/export-dataset` (operator only), `POST /api/v1/lakehouse/query` (row-level markings enforced for non-operators; `503` when unconfigured) |
 | Browser SSO (`v1.2.0`, optional) | `GET /api/v1/auth/sso/login`, `GET /api/v1/auth/sso/callback`, `POST /api/v1/auth/sso/logout` (PKCE S256 + `HttpOnly` cookie + CSRF guard) |
-| Saved Views | `GET/POST /api/v1/views`, `DELETE /api/v1/views/:viewId` |
+| Saved Views & Operational Apps | `GET/POST /api/v1/views` (`?kind=explorer\|analytics\|app`), `DELETE /api/v1/views/:viewId` |
 | AIP Agent | `POST /api/v1/aip/ask`, `GET /api/v1/aip/runs` |
 | Cluster & Jobs (`v0.7.0`) | `GET /healthz`, `GET /readyz`, `GET /metrics` (token-gated), `GET /api/v1/cluster/status`, `GET/POST /api/v1/jobs`, `POST /api/v1/pipelines/:id/enqueue` |
 
@@ -149,7 +150,7 @@ npm test                                      # Boundary checks + strict tsc + f
 | [`site/`](site/README.md) | **Visra Watch** static progress tracker & interactive **Sandbox** (`site/sandbox/`) on GitHub Pages |
 | [`examples/`](examples/supply-chain/README.md) | Runnable domain walkthroughs (`supply-chain`, `incident-ops`) tested against the strict loader |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contributor setup, repo rules, and good first areas |
-| [`ROADMAP.md`](ROADMAP.md) | Release history (`v0.1.0` → `v1.2.0`) |
+| [`ROADMAP.md`](ROADMAP.md) | Release history (`v0.1.0` → `v1.3.0`) |
 | [`CLOUD_ROADMAP.md`](CLOUD_ROADMAP.md) | Distributed cluster & multi-cloud stack roadmap (Layers 1–4) |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | 6-layer architecture, ledger state machine, invariants `I1`–`I8`, and non-goals |
 | [`SECURITY.md`](SECURITY.md) | Threat model, fail-closed guarantees, taint-gate boundary, and security non-goals |

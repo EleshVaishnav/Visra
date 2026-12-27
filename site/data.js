@@ -2,13 +2,13 @@
 window.VISRA_WATCH_DATA = {
   repoUrl: 'https://github.com/EleshVaishnav/Visra',
   updatedDate: '2026-12-27',
-  latestTag: 'v1.2.0',
-  testSummary: '57/57 tests',
+  latestTag: 'v1.3.0',
+  testSummary: '59/59 tests',
   stats: {
-    tags: 12,
-    migrations: 8,
-    sourceAndTestFiles: 48,
-    totalTsLines: 21258,
+    tags: 13,
+    migrations: 9,
+    sourceAndTestFiles: 50,
+    totalTsLines: 21612,
     requiredDeps: 1,
     optionalDeps: 1,
     ciJobs: 4,
@@ -53,7 +53,7 @@ window.VISRA_WATCH_DATA = {
     { id: 'oidc', name: 'RS256 OIDC / JWKS verifier (Keycloak 26 tested; Okta/Entra untested)', track: 'core', status: 'TESTED', proof: '.github/workflows/live-smoke.yml', note: 'Tested against real Keycloak 26.0 (RS256 JWKS, role visra_operator, region=EU, tampered sig rejected) in CI run 52090936938. Okta and Entra not run live.' },
     { id: 'syncs', name: 'Scheduled & incremental pipeline syncs (watermarks)', track: 'core', status: 'TESTED', proof: 'src/pipelines/index.ts', note: 'Migration 008 visra_pipeline_schedules, FOR UPDATE SKIP LOCKED claims in reconciler, atomic watermark delta sync verified live on PG17 (2 -> 0 -> 1 = 3).' },
     { id: 'sso', name: 'OIDC browser SSO login with HttpOnly cookies', track: 'core', status: 'TESTED', proof: 'src/policy/sso.ts', note: 'Authorization Code + S256 PKCE, one-shot visra_sso_flows (revoked from visra_ro), HttpOnly SameSite=Lax cookie, CSRF guard & logout revocation tested live on PG17.' },
-    { id: 'workshop', name: 'Low-code operational app builder (Workshop/Contour)', track: 'core', status: 'PLANNED', proof: 'ROADMAP.md', note: 'Workspace UI has Explorer/Analytics/Saved Views, not drag-and-drop operational app building.' },
+    { id: 'workshop', name: 'Declarative Operational Apps builder (Workshop-style widgets)', track: 'core', status: 'TESTED', proof: 'src/views/index.ts', note: 'Apps tab in /ui persisted via migration 009 (kind=app): kpi_count, bar_chart (CSP-pure <progress>), object_table, and governed action_button (max 12 widgets, strict visibility isolation). No drag-and-drop canvas yet.' },
     { id: 'pq-rls', name: 'Per-row visibility markings inside Parquet files', track: 'core', status: 'TESTED', proof: 'src/lakehouse/index.ts', note: 'Sidecar .meta.json manifests pre-filter DuckDB read_parquet() per caller attribute; EU/US row isolation and unmarked 403 tested live on DuckDB v2.0.1.' },
 
     // Track B — Cluster, Cloud & Adoption (12 items)
@@ -90,6 +90,7 @@ window.VISRA_WATCH_DATA = {
     'Full strict-CSP workspace UI (8 tabs + Assistant) with zero innerHTML and zero localStorage.',
     'Optional embedded DuckDB/Parquet lakehouse sandboxed via allowed_directories and lock_configuration=true.',
     'Cluster Layer 1 (leader leases, SKIP LOCKED queue, replicas, /metrics), W3C traceparent logs, prebuilt GHCR images (linux/amd64), CI-validated Helm and Terraform.',
+    'Declarative Operational Apps builder (Apps tab, migration 009, kpi_count / bar_chart / object_table / action_button widgets) in v1.3.0.',
     'Interactive browser-local Sandbox (site/sandbox/), 2 runnable domain walkthroughs (examples/supply-chain, examples/incident-ops), and CONTRIBUTING.md.',
     'OIDC browser SSO (S256 PKCE + HttpOnly cookies + CSRF guard), scheduled incremental watermark pipeline syncs, and row-level DuckDB/Parquet markings (v1.2.0).',
     'Published create-visra@1.1.0 on npm, prebuilt GHCR images (linux/amd64), local Visra Watch CLI, Visra Watch Pages site, and anti-hype verified launch post draft.',
@@ -97,7 +98,6 @@ window.VISRA_WATCH_DATA = {
   goalSummary: [
     'Run live end-to-end validation against real AWS/GCP/Azure, S3/R2 buckets, and Okta/Entra.',
     'Add a hosted live PostgreSQL sandbox if community demand warrants server hosting.',
-    'Evolve Explorer/Analytics into richer operational app-building workflows.',
   ],
   setupProfiles: [
     {
@@ -154,6 +154,7 @@ window.VISRA_WATCH_DATA = {
     },
   ],
   releases: [
+    { tag: 'v1.3.0', date: '2026-12-27', sha: 'pending', summary: 'Declarative Operational Apps builder (Apps tab, migration 009, KPI/chart/table/action widgets, strict CSP & visibility isolation), browser Sandbox, examples/{supply-chain,incident-ops}, and CONTRIBUTING.md (59/59 tests).' },
     { tag: 'v1.2.0', date: '2026-12-27', sha: '0b40000', summary: 'OIDC browser SSO (S256 PKCE + HttpOnly cookies + CSRF guard), scheduled incremental pipeline syncs with watermark tracking & SKIP LOCKED claims, and row-level DuckDB/Parquet markings (55/55 CI pass; GHCR 1.2.0 live).' },
     { tag: 'v1.1.0', date: '2026-12-26', sha: '243d660', summary: 'Optional DuckDB/Parquet lakehouse (@duckdb/node-api), zero-dep packages/create-visra scaffolder, sharpened README, and anti-hype checked launch post (49/49 CI pass).' },
     { tag: 'v1.0.0', date: '2026-12-26', sha: '765e31d', summary: 'Layer 3 AWS SigV4 S3-compatible connector (CSV/JSON/NDJSON), Layer 4 zero-dep RS256 OIDC/JWKS verifier, and AWS/GCP/Azure Terraform modules validated in CI.' },
