@@ -47,6 +47,7 @@ import { PgApprovalStore } from './ledger/approvals.js';
 import { PgOntologyGraph } from './ontology/graph.js';
 import { PgPipelineEngine } from './pipelines/index.js';
 import { DuckDbLakehouse, resolveLakehouseDirFromEnv } from './lakehouse/index.js';
+import { parseWatchArgs, runWatchLoop } from './watch/index.js';
 import { PgSavedViewsStore } from './views/index.js';
 import { scaffoldStarterBundle } from './scaffold/index.js';
 import { createHttpAipClient, resolveAipConfigFromEnv, VisraAipEngine } from './aip/index.js';
@@ -1840,8 +1841,18 @@ async function runCli(argv: readonly string[]): Promise<void> {
     );
     return;
   }
+  if (cmd === 'watch') {
+    const cfgRes = parseWatchArgs(argv.slice(1), process.env, Boolean(process.stdout.isTTY));
+    if (!cfgRes.ok) {
+      console.error(`${cfgRes.error.code}: ${cfgRes.error.message}`);
+      process.exit(2);
+    }
+    const exitCode = await runWatchLoop(cfgRes.value);
+    if (exitCode !== 0) process.exit(exitCode);
+    return;
+  }
   console.log(
-    'Usage: visra --role=cli <init [dir] | migrate | export-ir [--contract=<file>] [--allow-lossy] | mint-token --actor=<id> --roles=<r1,r2> | revoke-token <id> <reason> | reconcile-once>',
+    'Usage: visra --role=cli <init [dir] | watch [--url=...] [--interval=3] [--once] [--json] [--fail-on-frozen] | migrate | export-ir [--contract=<file>] [--allow-lossy] | mint-token --actor=<id> --roles=<r1,r2> | revoke-token <id> <reason> | reconcile-once>',
   );
 }
 

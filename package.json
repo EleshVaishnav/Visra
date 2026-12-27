@@ -19,7 +19,8 @@
     "start:worker": "node dist/src/main.js --role=worker",
     "start:mcp": "node dist/src/main.js --role=mcp",
     "start:reconciler": "node dist/src/main.js --role=reconciler",
-    "cli": "node dist/src/main.js --role=cli"
+    "cli": "node dist/src/main.js --role=cli",
+    "watch": "node dist/src/main.js --role=cli watch"
   },
   "dependencies": {
     "pg": "^8.16.0"

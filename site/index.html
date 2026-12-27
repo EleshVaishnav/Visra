@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Visra Watch — Progress Tracker &amp; Log Analyzer</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9.5' fill='%230b0e14' stroke='%2338bdf8' stroke-width='2.5'/%3E%3Ccircle cx='12' cy='12' r='3' fill='%2338bdf8'/%3E%3C/svg%3E">
+  <meta name="description" content="Public engineering tracker for Visra: honest progress toward Foundry-style ontology, AI agent action safety, lakehouse analytics, and distributed cloud parity.">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#tracker" data-nav="tracker">
+        <svg class="brand-mark" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2" opacity="0.28"/>
+          <path d="M12 2.5 A9.5 9.5 0 0 1 21.5 12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="12" cy="12" r="3" fill="currentColor"/>
+        </svg>
+        <span class="brand-text">Visra Watch</span>
+      </a>
+
+      <nav class="nav" aria-label="Primary">
+        <button class="nav-btn is-active" type="button" data-tab="tracker">Tracker</button>
+        <button class="nav-btn" type="button" data-tab="releases">Releases</button>
+        <button class="nav-btn" type="button" data-tab="analyzer">Log Analyzer</button>
+        <button class="nav-btn" type="button" data-tab="playbook">Playbook</button>
+      </nav>
+
+      <div class="topbar-meta">
+        <span class="live-pill" id="live-pill">v1.1.0 · 52/52 tests</span>
+        <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle light and dark theme" title="Toggle theme">Light</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- TRACKER VIEW -->
+    <section id="view-tracker" class="view is-active">
+      <div class="hero">
+        <div class="hero-left">
+          <div class="status-row">
+            <span class="badge badge-tested" id="hero-updated">Updated 2026-12-26</span>
+            <a class="badge badge-link" href="https://github.com/EleshVaishnav/Visra" target="_blank" rel="noopener noreferrer">GitHub: EleshVaishnav/Visra</a>
+          </div>
+          <h1 class="hero-title">Open-source Foundry progress, audited.</h1>
+          <p class="hero-sub">
+            Honest status tracker for Visra: what is actually tested on live PostgreSQL 17 and DuckDB, what is mocked or static-checked only, and what remains before full parity and community adoption.
+          </p>
+          <p class="hero-strip" id="hero-strip"></p>
+          <div class="quick-grid" id="quick-grid"></div>
+        </div>
+
+        <aside class="setup-card" aria-label="Check your target setup">
+          <h2 class="setup-title">Check your target setup</h2>
+          <p class="setup-desc">Select how you plan to run Visra to see real readiness today and known gaps.</p>
+          <div class="pill-group" id="setup-pills" role="group" aria-label="Deployment profile"></div>
+          <div class="setup-verdict" id="setup-verdict"></div>
+          <div class="setup-actions">
+            <button class="btn btn-primary" type="button" id="setup-jump">View matching items</button>
+            <button class="btn btn-secondary" type="button" id="setup-copy">Copy quickstart</button>
+          </div>
+          <p class="copy-feedback" id="setup-feedback" role="status" aria-live="polite"></p>
+        </aside>
+      </div>
+
+      <section class="panel score-panel" aria-label="Progress scorecard">
+        <div class="score-head">
+          <div>
+            <div class="score-main">
+              <span class="score-big" id="score-overall">0%</span>
+              <span class="score-denom">weighted completion</span>
+            </div>
+            <p class="score-formula" id="score-formula">
+              Formula: TESTED = 1.0, MOCKED = 0.5, CODE ONLY = 0.25, PLANNED = 0.0. Out-of-scope items are excluded from denominators.
+            </p>
+          </div>
+          <div class="kpi-grid" id="kpi-grid"></div>
+        </div>
+
+        <div class="tracks" id="tracks-container"></div>
+      </section>
+
+      <section class="panel" id="goals-panel" aria-label="What is done vs what I want to achieve">
+        <div class="section-head">
+          <h2>What is done vs. what I want to achieve</h2>
+          <span class="muted">Snapshot pinned to repository state on 2026-12-26</span>
+        </div>
+        <div class="two-col" id="goals-grid"></div>
+      </section>
+
+      <section class="panel" id="matrix-section" aria-label="Capability verification matrix">
+        <div class="section-head">
+          <h2>Capability verification matrix</h2>
+          <span class="muted" id="matrix-count"></span>
+        </div>
+        <div class="toolbar">
+          <div class="pill-group" id="status-filters" role="group" aria-label="Filter by verification status"></div>
+          <div class="pill-group" id="track-filters" role="group" aria-label="Filter by track"></div>
+          <input class="search-input" id="matrix-search" type="search" placeholder="Search capabilities or files..." aria-label="Search capabilities">
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th>Track</th>
+                <th>Status</th>
+                <th>Credit</th>
+                <th>Proof</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="matrix-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Known limits and AI disclosure">
+        <div class="section-head">
+          <h2>Known limits &amp; disclosure</h2>
+        </div>
+        <div class="two-col">
+          <div>
+            <h3>Current limits</h3>
+            <ul class="plain-list" id="limits-list"></ul>
+          </div>
+          <div>
+            <h3>Out of scope (not counted in scores)</h3>
+            <ul class="plain-list" id="oos-list"></ul>
+            <p class="disclosure" id="ai-disclosure"></p>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- RELEASES VIEW -->
+    <section id="view-releases" class="view">
+      <div class="page-head">
+        <h1>Release timeline (v0.1.0 to v1.1.0)</h1>
+        <p class="muted">Every git tag shipped so far, verified commit SHA, date, and what changed.</p>
+      </div>
+      <div class="release-list" id="release-list"></div>
+    </section>
+
+    <!-- LOG ANALYZER VIEW -->
+    <section id="view-analyzer" class="view">
+      <div class="page-head">
+        <h1>Local Visra Log Analyzer</h1>
+        <p class="muted">Runs entirely in your browser. Zero uploads, automatic Bearer token and local path redaction.</p>
+      </div>
+      <div class="pill-row">
+        <span class="badge badge-tested">Zero uploads (local JS)</span>
+        <span class="badge badge-info">Auto-redacts Bearer tokens &amp; /Users/ paths</span>
+        <span class="badge badge-muted">Supports Watch NDJSON, HTTP JSON logs, export-ir LossReport</span>
+      </div>
+
+      <section class="panel">
+        <div class="analyzer-controls">
+          <div class="pill-group" id="demo-log-buttons"></div>
+          <label class="btn btn-secondary file-label">
+            Load local file
+            <input type="file" id="log-file-input" accept=".json,.jsonl,.ndjson,.log,.txt">
+          </label>
+        </div>
+        <textarea id="log-input" class="log-textarea" rows="10" placeholder="Paste Visra Watch NDJSON, structured JSON HTTP access logs, or export-ir LossReport JSON here..." aria-label="Log input"></textarea>
+        <div class="setup-actions">
+          <button class="btn btn-primary" type="button" id="analyze-btn">Analyze log</button>
+          <button class="btn btn-secondary" type="button" id="clear-log-btn">Clear</button>
+          <button class="btn btn-secondary" type="button" id="copy-report-btn">Copy scrubbed summary</button>
+        </div>
+        <p class="copy-feedback" id="analyzer-feedback" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="panel" id="analyzer-output" aria-live="polite">
+        <p class="muted">Pick a sample log above or paste real output from <code>npm run watch -- --json</code> to see findings.</p>
+      </section>
+    </section>
+
+    <!-- PLAYBOOK VIEW -->
+    <section id="view-playbook" class="view">
+      <div class="page-head">
+        <h1>Engineering Playbook &amp; Agent Dossier</h1>
+        <p class="muted">Real bugs caught during development, core invariants (I1-I8), and copyable commands for humans or coding agents.</p>
+      </div>
+
+      <section class="panel agent-panel">
+        <div class="section-head">
+          <h2>For coding agents &amp; contributors</h2>
+          <span class="badge badge-tested">Clean-room · Zero default secrets</span>
+        </div>
+        <p class="muted">Copy the repo verification snippet or inspect the anti-hype fact-check gate used before writing public copy.</p>
+        <div class="setup-actions" id="playbook-copy-actions"></div>
+        <p class="copy-feedback" id="playbook-feedback" role="status" aria-live="polite"></p>
+        <pre class="code-box" id="playbook-snippet"></pre>
+      </section>
+
+      <section class="panel">
+        <div class="section-head">
+          <h2>Bugs caught &amp; verified fixes</h2>
+          <span class="muted">Lessons logged from live runs</span>
+        </div>
+        <div class="cards-grid" id="lessons-grid"></div>
+      </section>
+
+      <section class="panel">
+        <div class="section-head">
+          <h2>Three unresolvable trade-offs</h2>
+          <span class="muted">Documented in ARCHITECTURE.md and README.md</span>
+        </div>
+        <div class="cards-grid" id="tradeoffs-grid"></div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Visra Watch · Static, zero-external-request progress tracker for <a href="https://github.com/EleshVaishnav/Visra" target="_blank" rel="noopener noreferrer">EleshVaishnav/Visra</a> (Apache-2.0)</span>
+      <span class="muted">Strict CSP · Zero innerHTML · Zero localStorage</span>
+    </div>
+  </footer>
+
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

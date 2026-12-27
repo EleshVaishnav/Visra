@@ -112,6 +112,7 @@ npm run cli -- migrate                        # Apply sorted migrations/001..005
 npm run cli -- export-ir --contract=<file>    # Emit SQL DDL + JSON Schema + LossReport
 npm run cli -- mint-token --actor=<id> --roles=<r1,r2> --ttl-seconds=3600 --attr=region=EU
 npm run cli -- revoke-token <tokenId> <reason>
+VISRA_WATCH_TOKEN=<tok> npm run watch -- --url=http://127.0.0.1:8080 --interval=3   # Live ops watcher (--once, --json, --fail-on-frozen)
 VISRA_CONTRACT_MODULE=<file> npm start        # HTTP server + Workspace UI (/ui)
 npm run start:mcp                             # Bounded MCP stdio (requires VISRA_MCP_TOKEN)
 VISRA_CONTRACT_MODULE=<file> npm run start:reconciler
@@ -136,6 +137,7 @@ npm test                                      # Boundary checks + strict tsc + f
 | [`docs/quickstart.md`](docs/quickstart.md) | PostgreSQL 17 setup, `VISRA_CONTRACT_MODULE` guide, `docker compose`, and AIP env vars |
 | [`docs/launch-kit.md`](docs/launch-kit.md) | Earlier Show HN, Reddit, and X draft kit |
 | [`docs/launch-post.md`](docs/launch-post.md) | Fact-checked launch draft gated by `anti-hype` `check.py` |
+| [`site/`](site/README.md) | **Visra Watch** static progress tracker & local log analyzer (GitHub Pages source) |
 | [`ROADMAP.md`](ROADMAP.md) | Release history (`v0.1.0` → `v1.1.0`) |
 | [`CLOUD_ROADMAP.md`](CLOUD_ROADMAP.md) | Distributed cluster & multi-cloud stack roadmap (Layers 1–4) |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | 6-layer architecture, ledger state machine, invariants `I1`–`I8`, and non-goals |
