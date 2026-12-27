@@ -74,6 +74,7 @@ jobs:
         run: |
           psql -d visra -v ON_ERROR_STOP=1 <<'SQL'
           GRANT SELECT ON ALL TABLES IN SCHEMA public TO visra_ro;
+          REVOKE SELECT ON TABLE visra_sso_flows FROM visra_ro;
           REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA public FROM visra_ro;
           SQL
 
