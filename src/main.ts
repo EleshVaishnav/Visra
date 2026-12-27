@@ -25,6 +25,21 @@ import {
 import { evaluatePredicateOnRow, type DelegatedToken, type VisibilityPolicyRegistry } from './policy/index.js';
 import { assertStrongSigningKey, signDelegatedToken, verifySignedToken } from './policy/token.js';
 import { OidcJwtVerifier, resolveOidcConfigFromEnv } from './policy/oidc.js';
+import {
+  buildAuthorizationRedirectUrl,
+  createPkcePair,
+  decodeJwtNonce,
+  exchangeAuthorizationCode,
+  formatClearSessionCookie,
+  formatSessionCookie,
+  isCookieCsrfSafe,
+  parseCookieValue,
+  PgSsoFlowStore,
+  resolveOidcSsoConfigFromEnv,
+  sanitizeReturnTo,
+  VISRA_SESSION_COOKIE,
+  type OidcSsoConfig,
+} from './policy/sso.js';
 import { resolveS3ConfigFromEnv, type S3ConnectorConfig } from './storage/s3.js';
 import { buildBoundedAggregateSql, buildBoundedSelectSql, type BoundedSearchRequest } from './query/index.js';
 import { asTxPool, PgLedgerStore, PgRevocationLookup } from './ledger/pg-store.js';
@@ -78,6 +93,8 @@ export interface VisraServerContext {
   readonly metricsCounter?: HttpMetricsCounter;
   readonly logger?: StructuredLogger;
   readonly oidcVerifier?: OidcJwtVerifier;
+  readonly oidcSso?: OidcSsoConfig;
+  readonly ssoFlows?: PgSsoFlowStore;
   readonly s3Config?: S3ConnectorConfig;
   readonly readReplicaCount?: number;
   readonly connectorAllowedOrigins?: readonly string[];
@@ -225,12 +242,113 @@ export function createVisraHttpHandler(ctx: VisraServerContext): http.RequestLis
 
       // Health & Kubernetes liveness/readiness probes (unauthenticated).
       if (method === 'GET' && url.pathname === '/healthz') {
-        sendJson(res, 200, { status: 'ok', service: 'visra', version: '1.1.0' });
+        sendJson(res, 200, { status: 'ok', service: 'visra', version: '1.2.0' });
         return;
       }
       if (method === 'GET' && (url.pathname === '/health' || url.pathname === '/readyz')) {
         const dbOk = ctx.pingHealth ? await ctx.pingHealth() : true;
-        sendJson(res, dbOk ? 200 : 503, { status: dbOk ? 'ok' : 'degraded', service: 'visra', version: '1.1.0' });
+        sendJson(res, dbOk ? 200 : 503, { status: dbOk ? 'ok' : 'degraded', service: 'visra', version: '1.2.0' });
+        return;
+      }
+
+      // v1.2.0: OIDC Browser SSO (Authorization Code + S256 PKCE + HttpOnly session cookie)
+      if (method === 'GET' && url.pathname === '/api/v1/auth/sso/login') {
+        if (!ctx.oidcSso || !ctx.ssoFlows || !ctx.oidcVerifier) {
+          sendJson(
+            res,
+            503,
+            err('MISSING_POLICY', 'OIDC browser SSO is not configured. Set VISRA_OIDC_AUTHORIZATION_ENDPOINT, VISRA_OIDC_TOKEN_ENDPOINT, VISRA_OIDC_CLIENT_ID, and VISRA_OIDC_REDIRECT_URI.'),
+          );
+          return;
+        }
+        const pkce = createPkcePair();
+        const returnTo = sanitizeReturnTo(url.searchParams.get('returnTo'));
+        await ctx.ssoFlows.saveFlow({
+          state: pkce.state,
+          codeVerifier: pkce.codeVerifier,
+          nonce: pkce.nonce,
+          returnTo,
+        });
+        const redirectLocation = buildAuthorizationRedirectUrl({
+          config: ctx.oidcSso,
+          state: pkce.state,
+          nonce: pkce.nonce,
+          codeChallenge: pkce.codeChallenge,
+        });
+        res.writeHead(302, {
+          location: redirectLocation,
+          'cache-control': 'no-store',
+        });
+        res.end();
+        return;
+      }
+
+      if (method === 'GET' && url.pathname === '/api/v1/auth/sso/callback') {
+        if (!ctx.oidcSso || !ctx.ssoFlows || !ctx.oidcVerifier) {
+          sendJson(res, 503, err('MISSING_POLICY', 'OIDC browser SSO is not configured'));
+          return;
+        }
+        const code = url.searchParams.get('code') ?? '';
+        const state = url.searchParams.get('state') ?? '';
+        if (!code || !state) {
+          sendJson(res, 400, err('INVALID_PARAMS', 'Missing code or state parameter'));
+          return;
+        }
+        const flow = await ctx.ssoFlows.consumeFlow(state);
+        if (!flow) {
+          sendJson(res, 401, err('UNAUTHORIZED', 'Invalid, expired, or already-used SSO state'));
+          return;
+        }
+        const exchanged = await exchangeAuthorizationCode({
+          config: ctx.oidcSso,
+          code,
+          codeVerifier: flow.codeVerifier,
+        });
+        if (!exchanged.ok) {
+          sendJson(res, 401, exchanged);
+          return;
+        }
+        const idTokenNonce = decodeJwtNonce(exchanged.value.idToken);
+        if (exchanged.value.idToken && idTokenNonce !== undefined && idTokenNonce !== flow.nonce) {
+          sendJson(res, 401, err('UNAUTHORIZED', 'OIDC ID token nonce mismatch'));
+          return;
+        }
+        const candidateJwt = exchanged.value.accessToken ?? exchanged.value.idToken;
+        let verifiedOidc = await ctx.oidcVerifier.verifyJwt(candidateJwt, now());
+        if (!verifiedOidc.ok && exchanged.value.idToken && candidateJwt !== exchanged.value.idToken) {
+          verifiedOidc = await ctx.oidcVerifier.verifyJwt(exchanged.value.idToken, now());
+        }
+        if (!verifiedOidc.ok) {
+          sendJson(res, 401, verifiedOidc);
+          return;
+        }
+        const ttlSec = Math.min(
+          ctx.oidcSso.cookieTtlSeconds,
+          Math.max(60, Math.floor((Date.parse(verifiedOidc.value.expiresAtIso) - Date.parse(now())) / 1000)),
+        );
+        const sessionTokenPayload: DelegatedToken = {
+          tokenId: `tok_sso_${randomUUID()}`,
+          actorId: verifiedOidc.value.actorId,
+          callerChain: verifiedOidc.value.callerChain,
+          roles: verifiedOidc.value.roles,
+          attributes: verifiedOidc.value.attributes,
+          expiresAtIso: new Date(Date.parse(now()) + ttlSec * 1000).toISOString(),
+        };
+        const signedSession = signDelegatedToken(sessionTokenPayload, ctx.signingKey);
+        if (!signedSession.ok) {
+          sendJson(res, 500, signedSession);
+          return;
+        }
+        res.writeHead(302, {
+          location: flow.returnTo,
+          'set-cookie': formatSessionCookie({
+            token: signedSession.value,
+            maxAgeSeconds: ttlSec,
+            secure: ctx.oidcSso.cookieSecure,
+          }),
+          'cache-control': 'no-store',
+        });
+        res.end();
         return;
       }
 
@@ -273,8 +391,17 @@ export function createVisraHttpHandler(ctx: VisraServerContext): http.RequestLis
         return;
       }
 
-      // Every other endpoint requires a cryptographically verified, non-expired, non-revoked token (HMAC or OIDC RS256).
-      const rawToken = extractBearer(req);
+      // Every other endpoint requires a verified, non-expired, non-revoked Bearer token or HttpOnly SSO cookie.
+      const bearerToken = extractBearer(req);
+      const cookieToken = !bearerToken
+        ? parseCookieValue(req.headers['cookie'], VISRA_SESSION_COOKIE)
+        : undefined;
+      const usedCookieAuth = !bearerToken && Boolean(cookieToken);
+      const rawToken = bearerToken ?? cookieToken;
+      if (usedCookieAuth && !isCookieCsrfSafe(req, method)) {
+        sendJson(res, 403, err('FORBIDDEN', 'Cross-site cookie mutation rejected (CSRF guard)'));
+        return;
+      }
       const verified = await verifyBearerToken(rawToken, ctx, now());
       if (!verified.ok) {
         sendJson(res, statusForRefusal(verified.error.code), verified);
@@ -285,6 +412,16 @@ export function createVisraHttpHandler(ctx: VisraServerContext): http.RequestLis
         return;
       }
       const token: DelegatedToken = verified.value;
+
+      if (method === 'POST' && url.pathname === '/api/v1/auth/sso/logout') {
+        await ctx.revocation.revoke(token.tokenId, 'sso_logout');
+        res.writeHead(200, {
+          'content-type': 'application/json; charset=utf-8',
+          'set-cookie': formatClearSessionCookie(Boolean(ctx.oidcSso?.cookieSecure)),
+        });
+        res.end(JSON.stringify({ ok: true, value: { loggedOut: true, tokenId: token.tokenId } }));
+        return;
+      }
 
       // GET /api/v1/schema (Workspace discovery: actor metadata + registered Object/Action definitions)
       if (method === 'GET' && url.pathname === '/api/v1/schema') {
@@ -320,7 +457,7 @@ export function createVisraHttpHandler(ctx: VisraServerContext): http.RequestLis
         sendJson(res, 200, {
           ok: true,
           value: {
-            version: '1.1.0',
+            version: '1.2.0',
             actor: {
               actorId: token.actorId,
               roles: token.roles,
@@ -341,6 +478,9 @@ export function createVisraHttpHandler(ctx: VisraServerContext): http.RequestLis
               cluster: Boolean(ctx.cluster && ctx.jobQueue),
               s3: Boolean(ctx.s3Config),
               oidc: Boolean(ctx.oidcVerifier),
+              oidcSso: Boolean(ctx.oidcSso && ctx.ssoFlows && ctx.oidcVerifier),
+              pipelineSchedules: Boolean(ctx.pipelines),
+              lakehouseRowMarkings: Boolean(ctx.lakehouse),
             },
           },
         });
@@ -1149,12 +1289,84 @@ export function createVisraHttpHandler(ctx: VisraServerContext): http.RequestLis
         return;
       }
 
-      // v1.1.0: DuckDB + Parquet Lakehouse (operator-only; Parquet files carry no per-row Postgres markings)
-      if (method === 'GET' && url.pathname === '/api/v1/lakehouse/files') {
-        if (!token.roles.includes('admin') && !token.roles.includes('visra_operator')) {
-          sendJson(res, 403, err('FORBIDDEN', 'admin or visra_operator role required for lakehouse access'));
+      // v1.2.0: Scheduled & Incremental Pipeline Syncs
+      if (method === 'GET' && url.pathname === '/api/v1/pipeline-schedules' && ctx.pipelines) {
+        const items = await ctx.pipelines.listPipelineSchedules(token);
+        sendJson(res, 200, { ok: true, value: items });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/v1/pipeline-schedules' && ctx.pipelines) {
+        const body = await readJsonBody(req);
+        if (!body) {
+          sendJson(res, 400, err('INVALID_PARAMS', 'Request body must be a JSON object'));
           return;
         }
+        const created = await ctx.pipelines.createPipelineSchedule({
+          pipelineId: typeof body['pipelineId'] === 'string' ? body['pipelineId'] : '',
+          intervalSeconds: Number(body['intervalSeconds']),
+          ...(typeof body['watermarkColumn'] === 'string' ? { watermarkColumn: body['watermarkColumn'] } : {}),
+          token,
+        });
+        sendJson(res, created.ok ? 201 : statusForRefusal(created.error.code), created);
+        return;
+      }
+
+      if (
+        method === 'PATCH' &&
+        segments.length === 4 &&
+        segments[0] === 'api' &&
+        segments[1] === 'v1' &&
+        segments[2] === 'pipeline-schedules' &&
+        ctx.pipelines
+      ) {
+        const scheduleId = decodeURIComponent(segments[3] ?? '');
+        const body = await readJsonBody(req);
+        if (!body) {
+          sendJson(res, 400, err('INVALID_PARAMS', 'Request body must be a JSON object'));
+          return;
+        }
+        const updated = await ctx.pipelines.updatePipelineSchedule({
+          scheduleId,
+          ...(typeof body['enabled'] === 'boolean' ? { enabled: body['enabled'] } : {}),
+          ...(typeof body['intervalSeconds'] === 'number' ? { intervalSeconds: body['intervalSeconds'] } : {}),
+          token,
+        });
+        sendJson(res, updated.ok ? 200 : statusForRefusal(updated.error.code), updated);
+        return;
+      }
+
+      if (
+        method === 'DELETE' &&
+        segments.length === 4 &&
+        segments[0] === 'api' &&
+        segments[1] === 'v1' &&
+        segments[2] === 'pipeline-schedules' &&
+        ctx.pipelines
+      ) {
+        const scheduleId = decodeURIComponent(segments[3] ?? '');
+        const deleted = await ctx.pipelines.deletePipelineSchedule({ scheduleId, token });
+        sendJson(res, deleted.ok ? 200 : statusForRefusal(deleted.error.code), deleted);
+        return;
+      }
+
+      if (
+        method === 'POST' &&
+        segments.length === 5 &&
+        segments[0] === 'api' &&
+        segments[1] === 'v1' &&
+        segments[2] === 'pipeline-schedules' &&
+        segments[4] === 'run' &&
+        ctx.pipelines
+      ) {
+        const scheduleId = decodeURIComponent(segments[3] ?? '');
+        const synced = await ctx.pipelines.runIncrementalSync({ scheduleId, token });
+        sendJson(res, synced.ok ? 200 : statusForRefusal(synced.error.code), synced);
+        return;
+      }
+
+      // v1.2.0: DuckDB + Parquet Lakehouse (row-level markings enforced for non-operators)
+      if (method === 'GET' && url.pathname === '/api/v1/lakehouse/files') {
         if (!ctx.lakehouse || !(await ctx.lakehouse.isAvailable())) {
           sendJson(
             res,
@@ -1165,7 +1377,7 @@ export function createVisraHttpHandler(ctx: VisraServerContext): http.RequestLis
         }
         const [status, filesRes] = await Promise.all([
           ctx.lakehouse.getStatus(),
-          ctx.lakehouse.listParquetFiles(),
+          ctx.lakehouse.listParquetFiles({ roles: token.roles, attributes: token.attributes }),
         ]);
         if (!filesRes.ok) {
           sendJson(res, statusForRefusal(filesRes.error.code), filesRes);
@@ -1212,20 +1424,27 @@ export function createVisraHttpHandler(ctx: VisraServerContext): http.RequestLis
           sendJson(res, statusForRefusal(rowsRes.error.code), rowsRes);
           return;
         }
+        const markingColumns = Array.isArray(body['markingColumns'])
+          ? body['markingColumns'].filter((c): c is string => typeof c === 'string')
+          : undefined;
+        const staticMarkings: Record<string, string> = {};
+        if (!markingColumns || markingColumns.length === 0) {
+          for (const [k, v] of Object.entries(rowsRes.value.visibilityMarkings)) {
+            if (typeof v === 'string' && v.length > 0) staticMarkings[k] = v;
+          }
+        }
         const exported = await ctx.lakehouse.exportRowsToParquet({
           fileName,
           headers: rowsRes.value.schema,
           rows: rowsRes.value.rows,
+          ...(markingColumns && markingColumns.length > 0 ? { markingColumns } : {}),
+          ...(Object.keys(staticMarkings).length > 0 ? { staticMarkings } : {}),
         });
         sendJson(res, exported.ok ? 201 : statusForRefusal(exported.error.code), exported);
         return;
       }
 
       if (method === 'POST' && url.pathname === '/api/v1/lakehouse/query') {
-        if (!token.roles.includes('admin') && !token.roles.includes('visra_operator')) {
-          sendJson(res, 403, err('FORBIDDEN', 'admin or visra_operator role required for lakehouse queries'));
-          return;
-        }
         if (!ctx.lakehouse || !(await ctx.lakehouse.isAvailable())) {
           sendJson(
             res,
@@ -1243,6 +1462,7 @@ export function createVisraHttpHandler(ctx: VisraServerContext): http.RequestLis
         const queryRes = await ctx.lakehouse.runQuery({
           sql,
           ...(typeof body['limit'] === 'number' ? { limit: body['limit'] } : {}),
+          principal: { roles: token.roles, attributes: token.attributes },
         });
         sendJson(res, queryRes.ok ? 200 : statusForRefusal(queryRes.error.code), queryRes);
         return;
@@ -1436,6 +1656,11 @@ async function createRuntimeFromEnv(): Promise<{
     console.error(`Startup aborted (fail-closed): ${oidcCfgRes.error.code}: ${oidcCfgRes.error.message}`);
     process.exit(1);
   }
+  const oidcSsoCfgRes = resolveOidcSsoConfigFromEnv(process.env);
+  if (!oidcSsoCfgRes.ok) {
+    console.error(`Startup aborted (fail-closed): ${oidcSsoCfgRes.error.code}: ${oidcSsoCfgRes.error.message}`);
+    process.exit(1);
+  }
   const lakehouseDirRes = resolveLakehouseDirFromEnv(process.env);
   if (!lakehouseDirRes.ok) {
     console.error(`Startup aborted (fail-closed): ${lakehouseDirRes.error.code}: ${lakehouseDirRes.error.message}`);
@@ -1445,6 +1670,8 @@ async function createRuntimeFromEnv(): Promise<{
     ? new DuckDbLakehouse({ rootDir: lakehouseDirRes.value })
     : undefined;
   const oidcVerifier = oidcCfgRes.value ? new OidcJwtVerifier(oidcCfgRes.value) : undefined;
+  const oidcSso = oidcSsoCfgRes.value;
+  const ssoFlows = oidcSso ? new PgSsoFlowStore(txWritePool) : undefined;
   const s3Config = s3CfgRes.value;
   const aip = aipCfgRes.value
     ? new VisraAipEngine({
@@ -1484,6 +1711,8 @@ async function createRuntimeFromEnv(): Promise<{
     logger,
     ...(metricsToken ? { metricsToken } : {}),
     ...(oidcVerifier ? { oidcVerifier } : {}),
+    ...(oidcSso ? { oidcSso } : {}),
+    ...(ssoFlows ? { ssoFlows } : {}),
     ...(s3Config ? { s3Config } : {}),
     ...(aip ? { aip } : {}),
     connectorAllowedOrigins,
@@ -1530,7 +1759,7 @@ function startMcpStdio(ctx: VisraServerContext): void {
           id: parsed.id ?? null,
           result: {
             protocolVersion: '2024-11-05',
-            serverInfo: { name: 'visra', version: '1.1.0' },
+            serverInfo: { name: 'visra', version: '1.2.0' },
             capabilities: { tools: {} },
           },
         }) + '\n',
@@ -1879,7 +2108,7 @@ if (isDirectExecution()) {
           `${role}-${os.hostname()}-${randomUUID().slice(0, 8)}`;
         const sendHeartbeat = () => {
           ctx.cluster
-            ?.heartbeat({ nodeId, role, version: '1.1.0' })
+            ?.heartbeat({ nodeId, role, version: '1.2.0' })
             .catch((e) => console.error('heartbeat error:', e));
         };
         sendHeartbeat();
@@ -1929,13 +2158,18 @@ if (isDirectExecution()) {
                   attributes: attrs,
                   expiresAtIso: new Date(Date.now() + leaseSeconds * 1000).toISOString(),
                 };
-                const runRes = await ctx.pipelines.runPipeline({ pipelineId, token: workerToken });
+                const scheduleId = typeof job.payload['scheduleId'] === 'string' ? job.payload['scheduleId'] : undefined;
+                const runRes = scheduleId
+                  ? await ctx.pipelines.runIncrementalSync({ scheduleId, token: workerToken })
+                  : await ctx.pipelines.runPipeline({ pipelineId, token: workerToken });
                 if (runRes.ok) {
                   await ctx.jobQueue.complete({
                     jobId: job.jobId,
                     workerId: nodeId,
                     leaseToken: job.leaseToken,
-                    result: { runId: runRes.value.runId, rowsWritten: runRes.value.rowsWritten },
+                    result: 'rowsSynced' in runRes.value
+                      ? { runId: runRes.value.runId, rowsSynced: runRes.value.rowsSynced, newWatermark: runRes.value.newWatermark }
+                      : { runId: runRes.value.runId, rowsWritten: runRes.value.rowsWritten },
                   });
                 } else {
                   await ctx.jobQueue.fail({
@@ -1969,6 +2203,29 @@ if (isDirectExecution()) {
                 if (!lease) return;
               }
               await ctx.ledger.reconcilePendingBatch(25);
+              if (ctx.pipelines && ctx.jobQueue) {
+                const dueSchedules = await ctx.pipelines.claimDueSchedules(10);
+                for (const sch of dueSchedules) {
+                  const attrs: Record<string, string> = {};
+                  for (const [k, v] of Object.entries(sch.visibilityMarkings)) {
+                    if (typeof v === 'string') attrs[k] = v;
+                  }
+                  const schedToken: DelegatedToken = {
+                    tokenId: `tok_sched_${sch.scheduleId}`,
+                    actorId: sch.createdBy,
+                    callerChain: [sch.createdBy, `reconciler:${nodeId}`],
+                    roles: ['visra_operator'],
+                    attributes: attrs,
+                    expiresAtIso: new Date(Date.now() + 60_000).toISOString(),
+                  };
+                  await ctx.jobQueue.enqueue({
+                    kind: 'pipeline_run',
+                    payload: { pipelineId: sch.pipelineId, scheduleId: sch.scheduleId },
+                    visibilityMarkings: sch.visibilityMarkings as JsonObject,
+                    token: schedToken,
+                  });
+                }
+              }
             } catch (e) {
               console.error('reconcile error:', e);
             }

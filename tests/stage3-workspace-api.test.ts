@@ -122,7 +122,7 @@ test(
     try {
       await writePool.query('DROP TABLE IF EXISTS "visra_s3_orders", "ds_s3_eu_csv", "ds_s3_eu_agg"');
       await writePool.query(
-        'TRUNCATE "visra_lineage_edges", "visra_pipeline_runs", "visra_pipelines", "visra_datasets", "visra_data_sources", "visra_links", "visra_ontology_overlay", "visra_entity_fences", "visra_audit_log", "visra_action_journal", "visra_revoked_tokens"',
+        'TRUNCATE "visra_lineage_edges", "visra_pipeline_runs", "visra_pipeline_schedules", "visra_pipelines", "visra_datasets", "visra_data_sources", "visra_links", "visra_ontology_overlay", "visra_entity_fences", "visra_audit_log", "visra_action_journal", "visra_revoked_tokens"',
       );
       await writePool.query(`
         CREATE TABLE "visra_s3_orders" (
@@ -203,7 +203,7 @@ test(
       const schemaJson = (await schemaRes.json()) as {
         value: { version: string; actor: { actorId: string }; objectTypes: { typeName: string }[]; actionTypes: { actionName: string }[] };
       };
-      assert.equal(schemaJson.value.version, '1.1.0');
+      assert.equal(schemaJson.value.version, '1.2.0');
       assert.equal(schemaJson.value.actor.actorId, 'user:eu-ops');
       assert.equal(schemaJson.value.objectTypes[0]?.typeName, 'Order');
       assert.equal(schemaJson.value.actionTypes[0]?.actionName, 'markShipped');

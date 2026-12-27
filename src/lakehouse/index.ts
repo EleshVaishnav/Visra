@@ -1,18 +1,19 @@
 /**
- * Visra v1.1.0 — Embedded DuckDB + Parquet Analytical Lakehouse (src/lakehouse/index.ts).
- *
- * Runs alongside PostgreSQL 17 (OLTP write fences, action ledger, visibility pushdown)
- * as an optional OLAP engine powered by `@duckdb/node-api` (optionalDependency).
+ * Visra v1.2.0 — Embedded DuckDB + Parquet Analytical Lakehouse with Row-Level Markings (src/lakehouse/index.ts).
  *
  * Security boundaries (fail-closed):
  * - If `@duckdb/node-api` is missing or `VISRA_LAKEHOUSE_DIR` is unset, lakehouse stays disabled (503).
- * - Parquet files have NO per-row Postgres markings; callers MUST hold `admin` or `visra_operator` role.
+ * - Export writes an atomic `.meta.json` sidecar manifest inside `VISRA_LAKEHOUSE_DIR` recording
+ *   optional row-level marking columns (`markingColumns`: `{ column, attrName }[]`) and `visibleColumns`.
+ * - Operators (`admin` / `visra_operator`) can query all files and rows.
+ * - Non-operator callers can ONLY list/query Parquet files that carry a non-empty `markingColumns`
+ *   manifest; unmarked files return `403 FORBIDDEN`. Every `read_parquet('...')` call is rewritten
+ *   to a pre-filtered subquery `(SELECT <visibleCols> FROM read_parquet('<path>') WHERE "<markCol>" = '<attr>')`
+ *   BEFORE user SELECT / WHERE / GROUP BY / COUNT(*) runs, preventing cross-marking row leakage.
  * - Read queries run inside an ephemeral in-memory DuckDB instance configured with:
  *     `allowed_directories = [rootReal]`, `enable_external_access = false`,
  *     `autoinstall_known_extensions = false`, `autoload_known_extensions = false`,
  *     `lock_configuration = true`.
- * - SQL validator requires SELECT/WITH, rejects DDL/DML/comments/semicolons/remote URIs/system tables,
- *   and restricts `read_parquet('...')` to plain basenames resolving strictly inside `rootReal`.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -31,11 +32,32 @@ export const DEFAULT_LAKEHOUSE_LIMIT = 100;
 export const MAX_LAKEHOUSE_LIMIT = 500;
 export const MAX_LAKEHOUSE_EXPORT_ROWS = 50_000;
 export const MAX_LAKEHOUSE_COLUMNS = 200;
+export const INTERNAL_MARKING_PREFIX = 'visra_mark_';
+
+export interface LakehousePrincipal {
+  readonly roles: readonly string[];
+  readonly attributes: Readonly<Record<string, string>>;
+}
+
+export interface LakehouseMarkingColumn {
+  readonly column: string;
+  readonly attrName: string;
+}
+
+export interface ParquetManifest {
+  readonly fileName: string;
+  readonly markingColumns: readonly LakehouseMarkingColumn[];
+  readonly visibleColumns: readonly string[];
+  readonly rowCount: number;
+  readonly createdAtIso: string;
+}
 
 export interface ParquetFileInfo {
   readonly fileName: string;
   readonly sizeBytes: number;
   readonly updatedAtIso: string;
+  readonly rowMarked: boolean;
+  readonly visibleColumns?: readonly string[];
 }
 
 export interface LakehouseQueryResult {
@@ -44,6 +66,7 @@ export interface LakehouseQueryResult {
   readonly truncated: boolean;
   readonly appliedLimit: number;
   readonly engineVersion: string;
+  readonly rowLevelFiltered: boolean;
 }
 
 export interface LakehouseExportResult {
@@ -51,6 +74,7 @@ export interface LakehouseExportResult {
   readonly rowCount: number;
   readonly sizeBytes: number;
   readonly columns: readonly string[];
+  readonly rowMarked: boolean;
 }
 
 export interface DuckDbLakehouseStatus {
@@ -94,6 +118,11 @@ const BANNED_LAKEHOUSE_KEYWORDS =
 
 const BANNED_LAKEHOUSE_PREFIXES = /\b(DUCKDB_|PRAGMA_|SQLITE_)[A-Z0-9_]*/i;
 const PARQUET_NAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,80}\.parquet$/;
+
+function isOperatorPrincipal(principal: LakehousePrincipal | undefined): boolean {
+  if (!principal) return true;
+  return principal.roles.includes('admin') || principal.roles.includes('visra_operator');
+}
 
 export function resolveLakehouseDirFromEnv(
   env: Readonly<Record<string, string | undefined>>,
@@ -228,14 +257,73 @@ async function resolveSafeParquetPath(
   return ok(candidate);
 }
 
+async function readManifestSafe(rootReal: string, fileName: string): Promise<ParquetManifest | null> {
+  if (!isValidParquetFileName(fileName)) return null;
+  const manifestPath = path.resolve(rootReal, `${fileName}.meta.json`);
+  if (!isInsideRoot(rootReal, manifestPath)) return null;
+  try {
+    const lstat = await fs.lstat(manifestPath);
+    if (lstat.isSymbolicLink() || !lstat.isFile()) return null;
+    const raw = JSON.parse(await fs.readFile(manifestPath, 'utf8')) as Partial<ParquetManifest>;
+    if (!Array.isArray(raw.markingColumns) || !Array.isArray(raw.visibleColumns)) return null;
+    const markingColumns: LakehouseMarkingColumn[] = [];
+    for (const m of raw.markingColumns) {
+      if (!m || typeof m.column !== 'string' || typeof m.attrName !== 'string') return null;
+      if (!isValidIdentifier(m.column) || !isValidIdentifier(m.attrName)) return null;
+      markingColumns.push({ column: m.column, attrName: m.attrName });
+    }
+    const visibleColumns: string[] = [];
+    for (const v of raw.visibleColumns) {
+      if (typeof v !== 'string' || !isValidIdentifier(v)) return null;
+      visibleColumns.push(v);
+    }
+    return {
+      fileName,
+      markingColumns,
+      visibleColumns,
+      rowCount: Number(raw.rowCount ?? 0),
+      createdAtIso: typeof raw.createdAtIso === 'string' ? raw.createdAtIso : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+function buildMarkedSubquery(
+  realPath: string,
+  manifest: ParquetManifest,
+  principal: LakehousePrincipal,
+): Result<string> {
+  if (manifest.markingColumns.length === 0) {
+    return err('FORBIDDEN', 'Parquet file lacks row-level markings; operator role required');
+  }
+  if (manifest.visibleColumns.length === 0) {
+    return err('FORBIDDEN', 'Parquet file has no visible columns configured');
+  }
+  const predicates: string[] = [];
+  for (const mc of manifest.markingColumns) {
+    const attrVal = principal.attributes[mc.attrName];
+    if (typeof attrVal !== 'string' || attrVal.length === 0) {
+      return err('FORBIDDEN', 'Caller lacks required visibility attributes for this Parquet file');
+    }
+    predicates.push(`"${mc.column}" = '${escapeSqlLiteral(attrVal)}'`);
+  }
+  const colsSql = manifest.visibleColumns.map((c) => `"${c}"`).join(', ');
+  return ok(
+    `(SELECT ${colsSql} FROM read_parquet('${escapeSqlLiteral(realPath)}') WHERE ${predicates.join(' AND ')})`,
+  );
+}
+
 /**
  * Validates read-only DuckDB SQL and rewrites every `read_parquet('<basename>.parquet')`
  * call to its verified canonical path strictly inside `rootReal`.
+ * When `principal` is a non-operator, enforces fail-closed row-level marking pre-filtering.
  */
 export async function validateSafeLakehouseSql(
   sql: string,
   rootReal: string,
-): Promise<Result<string>> {
+  principal?: LakehousePrincipal,
+): Promise<Result<{ readonly sql: string; readonly rowLevelFiltered: boolean }>> {
   if (typeof sql !== 'string') {
     return err('INVALID_PARAMS', 'sql must be a string');
   }
@@ -262,7 +350,6 @@ export async function validateSafeLakehouseSql(
     return err('SQL_PITFALL_REJECTED', 'Lakehouse SQL contains forbidden DDL/DML, pragma, or external-reader token');
   }
 
-  // Validate and rewrite every read_parquet('basename.parquet') reference.
   const totalRefs = Array.from(trimmed.matchAll(/\bread_parquet\b/gi)).length;
   const callRegex = /\bread_parquet\s*\(\s*'([^']*)'\s*\)/gi;
   const matches = Array.from(trimmed.matchAll(callRegex));
@@ -273,19 +360,34 @@ export async function validateSafeLakehouseSql(
     );
   }
 
+  const operator = isOperatorPrincipal(principal);
+  let rowLevelFiltered = false;
   let rewritten = trimmed;
+
   // Replace from end to start so match indices remain valid.
   for (let i = matches.length - 1; i >= 0; i -= 1) {
     const m = matches[i]!;
     const rawName = m[1] ?? '';
     const resolved = await resolveSafeParquetPath(rootReal, rawName, true);
     if (!resolved.ok) return resolved;
-    const replacement = `read_parquet('${escapeSqlLiteral(resolved.value)}')`;
+
+    let replacement = `read_parquet('${escapeSqlLiteral(resolved.value)}')`;
+    if (!operator && principal) {
+      const manifest = await readManifestSafe(rootReal, rawName);
+      if (!manifest || manifest.markingColumns.length === 0) {
+        return err('FORBIDDEN', `Parquet file "${rawName}" has no row-level markings; operator role required`);
+      }
+      const subRes = buildMarkedSubquery(resolved.value, manifest, principal);
+      if (!subRes.ok) return subRes;
+      replacement = subRes.value;
+      rowLevelFiltered = true;
+    }
+
     const idx = m.index ?? 0;
     rewritten = rewritten.slice(0, idx) + replacement + rewritten.slice(idx + m[0].length);
   }
 
-  return ok(rewritten);
+  return ok({ sql: rewritten, rowLevelFiltered });
 }
 
 export class DuckDbLakehouse {
@@ -307,7 +409,6 @@ export class DuckDbLakehouse {
     if (!this.modulePromise) {
       this.modulePromise = (async () => {
         try {
-          // Optional dependency: typed structurally so build passes even without @duckdb/node-api.
           const spec = '@duckdb/node-api';
           const mod = (await import(spec)) as Partial<DuckDbModuleLike>;
           if (!mod.DuckDBInstance || typeof mod.DuckDBInstance.create !== 'function') {
@@ -358,9 +459,10 @@ export class DuckDbLakehouse {
     return fs.realpath(this.rootDir);
   }
 
-  public async listParquetFiles(): Promise<Result<readonly ParquetFileInfo[]>> {
+  public async listParquetFiles(principal?: LakehousePrincipal): Promise<Result<readonly ParquetFileInfo[]>> {
     try {
       const rootReal = await this.ensureRootReal();
+      const operator = isOperatorPrincipal(principal);
       const entries = await fs.readdir(rootReal, { withFileTypes: true });
       const files: ParquetFileInfo[] = [];
       for (const entry of entries) {
@@ -371,12 +473,23 @@ export class DuckDbLakehouse {
         } else if (!entry.isFile()) {
           continue;
         }
+        const manifest = await readManifestSafe(rootReal, entry.name);
+        const rowMarked = Boolean(manifest && manifest.markingColumns.length > 0);
+        if (!operator && principal) {
+          if (!manifest || !rowMarked) continue;
+          const hasAllAttrs = manifest.markingColumns.every(
+            (mc) => typeof principal.attributes[mc.attrName] === 'string' && principal.attributes[mc.attrName]!.length > 0,
+          );
+          if (!hasAllAttrs) continue;
+        }
         const stat = await fs.stat(path.join(rootReal, entry.name));
         if (!stat.isFile()) continue;
         files.push({
           fileName: entry.name,
           sizeBytes: stat.size,
           updatedAtIso: stat.mtime.toISOString(),
+          rowMarked,
+          ...(manifest ? { visibleColumns: manifest.visibleColumns } : {}),
         });
       }
       files.sort((a, b) => a.fileName.localeCompare(b.fileName));
@@ -390,6 +503,8 @@ export class DuckDbLakehouse {
     readonly fileName: string;
     readonly headers: readonly string[];
     readonly rows: readonly Readonly<Record<string, unknown>>[];
+    readonly markingColumns?: readonly string[];
+    readonly staticMarkings?: Readonly<Record<string, string>>;
   }): Promise<Result<LakehouseExportResult>> {
     const mod = await this.loadModule();
     if (!mod) {
@@ -404,11 +519,45 @@ export class DuckDbLakehouse {
       }
     }
     if (args.rows.length > MAX_LAKEHOUSE_EXPORT_ROWS) {
-      return err(
-        'QUERY_LIMIT_EXCEEDED',
-        `Export exceeds ${MAX_LAKEHOUSE_EXPORT_ROWS} rows ceiling`,
-      );
+      return err('QUERY_LIMIT_EXCEEDED', `Export exceeds ${MAX_LAKEHOUSE_EXPORT_ROWS} rows ceiling`);
     }
+
+    const markDefs: LakehouseMarkingColumn[] = [];
+    const internalCols: string[] = [];
+    const staticMarkEntries = Object.entries(args.staticMarkings ?? {});
+    for (const [attrName, val] of staticMarkEntries) {
+      if (!isValidIdentifier(attrName) || typeof val !== 'string' || !val.length) {
+        return err('INVALID_IDENTIFIER', `Invalid static marking "${attrName}"`);
+      }
+      const col = `${INTERNAL_MARKING_PREFIX}${attrName}`;
+      if (!isValidIdentifier(col)) {
+        return err('INVALID_IDENTIFIER', `Invalid internal marking column "${col}"`);
+      }
+      internalCols.push(col);
+      markDefs.push({ column: col, attrName });
+    }
+    for (const mc of args.markingColumns ?? []) {
+      if (!isValidIdentifier(mc) || !args.headers.includes(mc)) {
+        return err('INVALID_IDENTIFIER', `Marking column "${mc}" must exist in headers`);
+      }
+      if (!markDefs.some((d) => d.column === mc)) {
+        markDefs.push({ column: mc, attrName: mc });
+      }
+    }
+
+    const allHeaders = [...args.headers, ...internalCols];
+    if (allHeaders.length > MAX_LAKEHOUSE_COLUMNS) {
+      return err('INVALID_PARAMS', `Total columns including markings exceed ${MAX_LAKEHOUSE_COLUMNS}`);
+    }
+    const enrichedRows = internalCols.length === 0
+      ? args.rows
+      : args.rows.map((row) => {
+          const copy: Record<string, unknown> = { ...row };
+          for (const [attrName, val] of staticMarkEntries) {
+            copy[`${INTERNAL_MARKING_PREFIX}${attrName}`] = val;
+          }
+          return copy;
+        });
 
     const rootReal = await this.ensureRootReal();
     const targetRes = await resolveSafeParquetPath(rootReal, args.fileName, false);
@@ -416,7 +565,9 @@ export class DuckDbLakehouse {
 
     const targetPath = targetRes.value;
     const tempPath = path.join(rootReal, `.tmp-${randomUUID()}.parquet`);
-    const kinds = inferColumnKinds(args.headers, args.rows);
+    const manifestPath = path.join(rootReal, `${args.fileName}.meta.json`);
+    const tempManifestPath = path.join(rootReal, `.tmp-${randomUUID()}.meta.json`);
+    const kinds = inferColumnKinds(allHeaders, enrichedRows);
 
     let inst: DuckDbInstanceLike | null = null;
     let conn: DuckDbConnectionLike | null = null;
@@ -430,17 +581,15 @@ export class DuckDbLakehouse {
       await conn.run('SET enable_external_access = false');
       await conn.run('SET lock_configuration = true');
 
-      const colDefs = args.headers
-        .map((h, i) => `"${h}" ${kinds[i]}`)
-        .join(', ');
+      const colDefs = allHeaders.map((h, i) => `"${h}" ${kinds[i]}`).join(', ');
       await conn.run(`CREATE TABLE "_visra_export" (${colDefs})`);
 
-      if (args.rows.length > 0) {
-        const placeholders = args.headers.map((_, i) => `$${i + 1}`).join(', ');
+      if (enrichedRows.length > 0) {
+        const placeholders = allHeaders.map((_, i) => `$${i + 1}`).join(', ');
         const ps = await conn.prepare(`INSERT INTO "_visra_export" VALUES (${placeholders})`);
-        for (const row of args.rows) {
-          for (let i = 0; i < args.headers.length; i += 1) {
-            const col = args.headers[i]!;
+        for (const row of enrichedRows) {
+          for (let i = 0; i < allHeaders.length; i += 1) {
+            const col = allHeaders[i]!;
             const kind = kinds[i]!;
             const val = row[col];
             const idx = i + 1;
@@ -462,15 +611,28 @@ export class DuckDbLakehouse {
         `COPY "_visra_export" TO '${escapeSqlLiteral(tempPath)}' (FORMAT PARQUET)`,
       );
       await fs.rename(tempPath, targetPath);
+
+      const manifest: ParquetManifest = {
+        fileName: args.fileName,
+        markingColumns: markDefs,
+        visibleColumns: [...args.headers],
+        rowCount: enrichedRows.length,
+        createdAtIso: new Date().toISOString(),
+      };
+      await fs.writeFile(tempManifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+      await fs.rename(tempManifestPath, manifestPath);
+
       const stat = await fs.stat(targetPath);
       return ok({
         fileName: args.fileName,
-        rowCount: args.rows.length,
+        rowCount: enrichedRows.length,
         sizeBytes: stat.size,
         columns: [...args.headers],
+        rowMarked: markDefs.length > 0,
       });
     } catch (e) {
       await fs.rm(tempPath, { force: true }).catch(() => undefined);
+      await fs.rm(tempManifestPath, { force: true }).catch(() => undefined);
       return err('INVALID_PARAMS', e instanceof Error ? e.message : String(e));
     } finally {
       conn?.closeSync();
@@ -481,6 +643,7 @@ export class DuckDbLakehouse {
   public async runQuery(args: {
     readonly sql: string;
     readonly limit?: number;
+    readonly principal?: LakehousePrincipal;
   }): Promise<Result<LakehouseQueryResult>> {
     const mod = await this.loadModule();
     if (!mod) {
@@ -492,14 +655,11 @@ export class DuckDbLakehouse {
       requestedLimit < 1 ||
       requestedLimit > this.maxRows
     ) {
-      return err(
-        'QUERY_LIMIT_EXCEEDED',
-        `limit must be an integer between 1 and ${this.maxRows}`,
-      );
+      return err('QUERY_LIMIT_EXCEEDED', `limit must be an integer between 1 and ${this.maxRows}`);
     }
 
     const rootReal = await this.ensureRootReal();
-    const safeSqlRes = await validateSafeLakehouseSql(args.sql, rootReal);
+    const safeSqlRes = await validateSafeLakehouseSql(args.sql, rootReal, args.principal);
     if (!safeSqlRes.ok) return safeSqlRes;
 
     let inst: DuckDbInstanceLike | null = null;
@@ -510,7 +670,6 @@ export class DuckDbLakehouse {
         autoload_known_extensions: 'false',
       });
       conn = await inst.connect();
-      // Defense-in-depth: lock DuckDB filesystem access strictly to rootReal.
       await conn.run(`SET allowed_directories = ['${escapeSqlLiteral(rootReal)}']`);
       await conn.run('SET enable_external_access = false');
       await conn.run('SET lock_configuration = true');
@@ -520,7 +679,7 @@ export class DuckDbLakehouse {
       const engineVersion = typeof verRow?.['ver'] === 'string' ? verRow['ver'] : 'unknown';
       this.cachedVersion = engineVersion;
 
-      const wrappedSql = `SELECT * FROM (${safeSqlRes.value}) AS _visra_lakehouse_q LIMIT ${requestedLimit + 1}`;
+      const wrappedSql = `SELECT * FROM (${safeSqlRes.value.sql}) AS _visra_lakehouse_q LIMIT ${requestedLimit + 1}`;
       const reader = await conn.runAndReadAll(wrappedSql);
       const rawRows = reader.getRowObjects();
       const truncated = rawRows.length > requestedLimit;
@@ -532,6 +691,7 @@ export class DuckDbLakehouse {
         truncated,
         appliedLimit: requestedLimit,
         engineVersion,
+        rowLevelFiltered: safeSqlRes.value.rowLevelFiltered,
       });
     } catch (e) {
       return err('SQL_PITFALL_REJECTED', e instanceof Error ? e.message : String(e));

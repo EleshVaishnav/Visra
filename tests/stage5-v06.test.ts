@@ -113,7 +113,7 @@ test(
     try {
       await writePool.query('DROP TABLE IF EXISTS "ext_shipments_v06", "ds_v06_shipments_snap", "visra_v06_src"');
       await writePool.query(
-        'TRUNCATE "visra_saved_views", "visra_lineage_edges", "visra_pipeline_runs", "visra_pipelines", "visra_datasets", "visra_data_sources", "visra_links", "visra_ontology_overlay", "visra_entity_fences", "visra_audit_log", "visra_action_journal", "visra_revoked_tokens"',
+        'TRUNCATE "visra_saved_views", "visra_lineage_edges", "visra_pipeline_runs", "visra_pipeline_schedules", "visra_pipelines", "visra_datasets", "visra_data_sources", "visra_links", "visra_ontology_overlay", "visra_entity_fences", "visra_audit_log", "visra_action_journal", "visra_revoked_tokens"',
       );
       await writePool.query(`
         CREATE TABLE "ext_shipments_v06" (
@@ -177,7 +177,7 @@ test(
       const schemaJson = (await (await fetch(`${base}/api/v1/schema`, { headers: euHdr })).json()) as {
         value: { version: string; features: { views: boolean } };
       };
-      assert.equal(schemaJson.value.version, '1.1.0');
+      assert.equal(schemaJson.value.version, '1.2.0');
       assert.equal(schemaJson.value.features.views, true);
 
       // 2. Postgres source connector blocks internal visra_* tables!

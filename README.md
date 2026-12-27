@@ -12,7 +12,7 @@ Connect data, model typed ontology objects and links, run read-only SQL pipeline
 
 Most open-source “Foundry clones” and AI-agent frameworks build the flashy UI first and skip the hard correctness problems that make operational systems safe in production. Visra flips that order:
 
-| Problem | Typical OSS Clone / Agent Stack | Visra (`v1.1.0`) |
+| Problem | Typical OSS Clone / Agent Stack | Visra (`v1.2.0`) |
 |---|---|---|
 | Flaky external API write times out | Retries blindly → duplicate side effect | **Journal-first ledger** + canonical `FOR UPDATE` **write fence** (`UNKNOWN_OUTCOME` freezes entity until resolved with evidence) |
 | AI reads prompt-injection text inside a DB column | Executes tool call directly | **Field-level taint gate** — LLM can only queue `PENDING` approvals bound to an exact canonical **`planHash`** |
@@ -76,7 +76,7 @@ Every tab runs under strict CSP (`default-src 'self'; script-src 'self'; style-s
 
 ---
 
-## What's Inside (`v1.1.0`)
+## What's Inside (`v1.2.0`)
 
 - **Core Action & Guardrail Engine (`v0.1.1`):** Journal-first atomic Postgres ledger, `FOR UPDATE` write fences, separate `visra`/`visra_ro` roles, HMAC-SHA256 auth & revocation, taint gate, four-eyes approvals, Zone 1 → Zone 2 staging/promotion, SSRF-guarded HTTP adapter, bounded MCP stdio.
 - **Data, Ontology & SQL Pipelines (`v0.2.0`):** Persistent link graph (`create`, real `delete`, forward/reverse, visibility-scoped multi-hop BFS), RFC-4180 CSV & SSRF-guarded REST JSON connectors, safe read-only `SELECT`/`WITH` SQL pipeline engine (zero `exec()`/`eval()`), lineage DAG, and live 12-way Postgres write-fence race test.
@@ -88,6 +88,7 @@ Every tab runs under strict CSP (`default-src 'self'; script-src 'self'; style-s
 - **Cluster Layer 2 — Kubernetes & Observability (`v0.8.0`):** Hardened Helm chart (`infra/helm/visra/`) separating `api`, `worker`, and leader-elected `reconciler` Deployments (non-root `runAsUser: 1000`, `readOnlyRootFilesystem: true`, `drop: ["ALL"]`, HPA, PDB, split egress/API-ingress `NetworkPolicy`, optional `ServiceMonitor`), zero-dep W3C `traceparent` propagation + secret-redacting structured JSON logs (`src/observability/index.ts`), and CI `helm lint --strict` + `kubeconform` validation.
 - **Cluster Layers 3 & 4 — S3 SigV4, OIDC/JWKS & Multi-Cloud Terraform (`v1.0.0`):** Zero-dep S3-compatible object storage connector (`src/storage/s3.ts`: AWS S3 / GCS Interop / MinIO / R2, CSV/JSON/NDJSON, `POST /api/v1/connectors/s3`), zero-dep RS256 OIDC/JWKS verifier (`src/policy/oidc.ts`), and AWS/GCP/Azure Terraform modules (`infra/terraform/`) validated in CI via `terraform fmt -check` + `terraform validate`.
 - **DuckDB/Parquet Lakehouse & Scaffolder (`v1.1.0`):** Optional `@duckdb/node-api` analytical engine (`src/lakehouse/index.ts`) sandboxed with `allowed_directories`, `enable_external_access = false`, and `lock_configuration = true` (`GET /api/v1/lakehouse/files`, `POST /api/v1/lakehouse/export-dataset`, `POST /api/v1/lakehouse/query`), zero-dep `create-visra` on npm (`npx create-visra`), prebuilt GHCR image (`ghcr.io/eleshvaishnav/visra:1.1.0`), **Visra Watch** (`site/` + `src/watch/`), and an `anti-hype`-checked launch draft at `docs/launch-post.md`.
+- **SSO, Incremental Syncs & Row-Level Lakehouse (`v1.2.0`):** OIDC Browser SSO with S256 PKCE, `visra_sso_flows` one-shot state (revoked from `visra_ro`), `HttpOnly; SameSite=Lax` session cookies, CSRF guard, and revocation logout (`src/policy/sso.ts`, `/api/v1/auth/sso/{login,callback,logout}`); scheduled incremental pipeline syncs with watermark tracking & `FOR UPDATE SKIP LOCKED` claims (`migrations/008_visra_v12_features.sql`, `/api/v1/pipeline-schedules`); and fail-closed row-level Parquet markings via `.meta.json` sidecars pre-filtered inside DuckDB (`src/lakehouse/index.ts`).
 
 ---
 
@@ -99,8 +100,9 @@ Every tab runs under strict CSP (`default-src 'self'; script-src 'self'; style-s
 | Actions & Governance | `POST /api/v1/actions/:name/execute`, `GET/POST /api/v1/approvals`, `POST /api/v1/approvals/:id/decide`, `GET /api/v1/reconcile-queue`, `POST /api/v1/reconcile-queue/:id/resolve`, `GET /api/v1/audit`, `POST /api/v1/tokens/revoke` |
 | Staging (Zone 1 → 2) | `GET/POST /api/v1/staging`, `PATCH /api/v1/staging/:id/retype`, `POST /api/v1/staging/:id/promote` |
 | Ontology Graph | `POST/DELETE /api/v1/ontology/links`, `GET /api/v1/ontology/objects/:type/:pk/links/:linkName`, `POST /api/v1/ontology/traverse` |
-| Connectors, Pipelines & Lineage | `POST /api/v1/connectors/csv`, `POST /api/v1/connectors/rest`, `POST /api/v1/connectors/postgres`, `POST /api/v1/connectors/s3`, `GET /api/v1/datasets`, `GET /api/v1/datasets/:name/rows`, `POST /api/v1/datasets/:name/aggregate`, `GET/POST /api/v1/pipelines`, `POST /api/v1/pipelines/:id/run`, `GET /api/v1/pipeline-runs`, `GET /api/v1/lineage` |
-| Lakehouse (`v1.1.0`, optional) | `GET /api/v1/lakehouse/files`, `POST /api/v1/lakehouse/export-dataset`, `POST /api/v1/lakehouse/query` (operator role only; `503` when unconfigured) |
+| Connectors, Pipelines & Lineage | `POST /api/v1/connectors/csv`, `POST /api/v1/connectors/rest`, `POST /api/v1/connectors/postgres`, `POST /api/v1/connectors/s3`, `GET /api/v1/datasets`, `GET /api/v1/datasets/:name/rows`, `POST /api/v1/datasets/:name/aggregate`, `GET/POST /api/v1/pipelines`, `POST /api/v1/pipelines/:id/run`, `GET /api/v1/pipeline-runs`, `GET/POST /api/v1/pipeline-schedules`, `PATCH/DELETE /api/v1/pipeline-schedules/:id`, `POST /api/v1/pipeline-schedules/:id/run`, `GET /api/v1/lineage` |
+| Lakehouse (`v1.1.0`/`v1.2.0`, optional) | `GET /api/v1/lakehouse/files`, `POST /api/v1/lakehouse/export-dataset` (operator only), `POST /api/v1/lakehouse/query` (row-level markings enforced for non-operators; `503` when unconfigured) |
+| Browser SSO (`v1.2.0`, optional) | `GET /api/v1/auth/sso/login`, `GET /api/v1/auth/sso/callback`, `POST /api/v1/auth/sso/logout` (PKCE S256 + `HttpOnly` cookie + CSRF guard) |
 | Saved Views | `GET/POST /api/v1/views`, `DELETE /api/v1/views/:viewId` |
 | AIP Agent | `POST /api/v1/aip/ask`, `GET /api/v1/aip/runs` |
 | Cluster & Jobs (`v0.7.0`) | `GET /healthz`, `GET /readyz`, `GET /metrics` (token-gated), `GET /api/v1/cluster/status`, `GET/POST /api/v1/jobs`, `POST /api/v1/pipelines/:id/enqueue` |
@@ -143,7 +145,7 @@ npm test                                      # Boundary checks + strict tsc + f
 | [`docs/launch-kit.md`](docs/launch-kit.md) | Earlier Show HN, Reddit, and X draft kit |
 | [`docs/launch-post.md`](docs/launch-post.md) | Fact-checked launch draft gated by `anti-hype` `check.py` |
 | [`site/`](site/README.md) | **Visra Watch** static progress tracker & local log analyzer (GitHub Pages source) |
-| [`ROADMAP.md`](ROADMAP.md) | Release history (`v0.1.0` → `v1.1.0`) |
+| [`ROADMAP.md`](ROADMAP.md) | Release history (`v0.1.0` → `v1.2.0`) |
 | [`CLOUD_ROADMAP.md`](CLOUD_ROADMAP.md) | Distributed cluster & multi-cloud stack roadmap (Layers 1–4) |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | 6-layer architecture, ledger state machine, invariants `I1`–`I8`, and non-goals |
 | [`SECURITY.md`](SECURITY.md) | Threat model, fail-closed guarantees, taint-gate boundary, and security non-goals |

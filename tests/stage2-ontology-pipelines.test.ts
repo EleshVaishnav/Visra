@@ -131,7 +131,7 @@ test(
         'DROP TABLE IF EXISTS "visra_race_orders", "ds_s2_orders_eu", "ds_s2_orders_us", "ds_s2_orders_rest", "ds_s2_orders_eu_summary", "ds_s2_http_items"',
       );
       await writePool.query(
-        'TRUNCATE "visra_lineage_edges", "visra_pipeline_runs", "visra_pipelines", "visra_datasets", "visra_data_sources", "visra_links", "visra_ontology_overlay", "visra_entity_fences", "visra_audit_log", "visra_action_journal", "visra_revoked_tokens"',
+        'TRUNCATE "visra_lineage_edges", "visra_pipeline_runs", "visra_pipeline_schedules", "visra_pipelines", "visra_datasets", "visra_data_sources", "visra_links", "visra_ontology_overlay", "visra_entity_fences", "visra_audit_log", "visra_action_journal", "visra_revoked_tokens"',
       );
 
       // 1. PgOntologyGraph: createLink, real deleteLink, forward/reverse, bounded visibility-scoped BFS.

@@ -122,7 +122,7 @@ test('Lakehouse SQL validator blocks traversal, symlinks, DDL/DML, comments, sem
     );
     assert.equal(okRes.ok, true);
     if (okRes.ok) {
-      assert.equal(okRes.value.includes(path.join(rootReal, 'valid.parquet')), true);
+      assert.equal(okRes.value.sql.includes(path.join(rootReal, 'valid.parquet')), true);
     }
 
     const badCases = [
@@ -337,11 +337,13 @@ test('Live HTTP + PG17: lakehouse 503 unconfigured, 403 non-operator, and CSV ->
     const port = (enabledServer.address() as { port: number }).port;
     const base = `http://127.0.0.1:${port}`;
 
-    // Non-operator must get 403 even before DuckDB runs.
-    const r403 = await fetch(`${base}/api/v1/lakehouse/files`, {
+    // Non-operator sees 200 with empty list when no row-marked files exist, and 403 querying unmarked files.
+    const viewerFiles = await fetch(`${base}/api/v1/lakehouse/files`, {
       headers: { authorization: `Bearer ${viewerSigned.value}` },
     });
-    assert.equal(r403.status, 403);
+    assert.equal(viewerFiles.status, 200);
+    const viewerFilesJson = (await viewerFiles.json()) as { value: { files: unknown[] } };
+    assert.equal(viewerFilesJson.value.files.length, 0);
 
     const schemaJson = (await (
       await fetch(`${base}/api/v1/schema`, {
@@ -405,6 +407,37 @@ test('Live HTTP + PG17: lakehouse 503 unconfigured, 403 non-operator, and CSV ->
       body: JSON.stringify({ sql: "SELECT * FROM read_parquet('../escape.parquet')" }),
     });
     assert.equal(badQ.status, 400);
+
+    // Non-operator EU viewer sees row-marked dataset exported with dataset visibility_markings; US viewer gets 403.
+    const euViewerSigned = signDelegatedToken(
+      { ...VIEWER_TOKEN, tokenId: 'tok_lh_eu_v', attributes: { region: 'EU', classification: 'RESTRICTED' } },
+      SIGNING_KEY,
+    );
+    const usViewerSigned = signDelegatedToken(
+      { ...VIEWER_TOKEN, tokenId: 'tok_lh_us_v', attributes: { region: 'US', classification: 'RESTRICTED' } },
+      SIGNING_KEY,
+    );
+    assert.equal(euViewerSigned.ok && usViewerSigned.ok, true);
+    if (euViewerSigned.ok && usViewerSigned.ok) {
+      const euQ = await fetch(`${base}/api/v1/lakehouse/query`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${euViewerSigned.value}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ sql: "SELECT COUNT(*) AS cnt FROM read_parquet('orders_lh.parquet')" }),
+      });
+      assert.equal(euQ.status, 200);
+      const euJson = (await euQ.json()) as { value: { rowLevelFiltered: boolean; rows: { cnt: number }[] } };
+      assert.equal(euJson.value.rowLevelFiltered, true);
+      assert.equal(euJson.value.rows[0]?.cnt, 3);
+
+      const usQ = await fetch(`${base}/api/v1/lakehouse/query`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${usViewerSigned.value}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ sql: "SELECT COUNT(*) AS cnt FROM read_parquet('orders_lh.parquet')" }),
+      });
+      assert.equal(usQ.status, 200);
+      const usJson = (await usQ.json()) as { value: { rows: { cnt: number }[] } };
+      assert.equal(usJson.value.rows[0]?.cnt, 0);
+    }
 
     // Clean up test dataset table & metadata rows.
     const safeTable = `ds_${dsName}`;

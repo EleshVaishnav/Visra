@@ -115,7 +115,7 @@ test(
     try {
       await writePool.query('DROP TABLE IF EXISTS "visra_c1_orders", "ds_c1_eu_csv", "ds_c1_eu_out"');
       await writePool.query(
-        'TRUNCATE "visra_job_queue", "visra_cluster_nodes", "visra_leader_leases", "visra_lineage_edges", "visra_pipeline_runs", "visra_pipelines", "visra_datasets", "visra_data_sources", "visra_ontology_overlay", "visra_entity_fences", "visra_audit_log", "visra_action_journal", "visra_revoked_tokens"',
+        'TRUNCATE "visra_job_queue", "visra_cluster_nodes", "visra_leader_leases", "visra_lineage_edges", "visra_pipeline_runs", "visra_pipeline_schedules", "visra_pipelines", "visra_datasets", "visra_data_sources", "visra_ontology_overlay", "visra_entity_fences", "visra_audit_log", "visra_action_journal", "visra_revoked_tokens"',
       );
       await writePool.query(`
         CREATE TABLE "visra_c1_orders" (

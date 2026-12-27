@@ -144,7 +144,7 @@ test(
     try {
       await writePool.query('DROP TABLE IF EXISTS "ds_l3_s3_orders"');
       await writePool.query(
-        'TRUNCATE "visra_lineage_edges", "visra_pipeline_runs", "visra_pipelines", "visra_datasets", "visra_data_sources", "visra_ontology_overlay", "visra_entity_fences", "visra_audit_log", "visra_action_journal", "visra_revoked_tokens"',
+        'TRUNCATE "visra_lineage_edges", "visra_pipeline_runs", "visra_pipeline_schedules", "visra_pipelines", "visra_datasets", "visra_data_sources", "visra_ontology_overlay", "visra_entity_fences", "visra_audit_log", "visra_action_journal", "visra_revoked_tokens"',
       );
 
       s3Server = http.createServer((req, res) => {

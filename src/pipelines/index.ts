@@ -63,6 +63,30 @@ export interface PipelineRunRecord {
   readonly finishedAtIso: string | null;
 }
 
+export interface PipelineScheduleRecord {
+  readonly scheduleId: string;
+  readonly pipelineId: string;
+  readonly intervalSeconds: number;
+  readonly watermarkColumn: string | null;
+  readonly lastWatermark: string | null;
+  readonly lastRowsSynced: number;
+  readonly enabled: boolean;
+  readonly nextRunAtIso: string;
+  readonly lastRunAtIso: string | null;
+  readonly visibilityMarkings: Readonly<Record<string, JsonValue>>;
+  readonly createdBy: string;
+}
+
+export interface IncrementalSyncResult {
+  readonly scheduleId: string;
+  readonly pipelineId: string;
+  readonly runId: string;
+  readonly status: 'SUCCEEDED';
+  readonly rowsSynced: number;
+  readonly previousWatermark: string | null;
+  readonly newWatermark: string | null;
+}
+
 export interface LineageGraph {
   readonly nodes: readonly { readonly id: string; readonly kind: string }[];
   readonly edges: readonly {
@@ -1097,7 +1121,7 @@ export class PgPipelineEngine {
     readonly datasetName: string;
     readonly token: DelegatedToken | undefined;
     readonly maxRows?: number;
-  }): Promise<Result<{ readonly schema: readonly string[]; readonly rows: readonly Readonly<Record<string, JsonValue>>[]; readonly totalRows: number }>> {
+  }): Promise<Result<{ readonly schema: readonly string[]; readonly rows: readonly Readonly<Record<string, JsonValue>>[]; readonly totalRows: number; readonly visibilityMarkings: Readonly<Record<string, JsonValue>> }>> {
     if (!args.token) return err('UNAUTHORIZED', 'Missing principal token (fail-closed)');
     const safeLimit = args.maxRows ?? MAX_DATASET_ROWS;
     if (!Number.isInteger(safeLimit) || safeLimit < 1 || safeLimit > MAX_DATASET_ROWS) {
@@ -1128,7 +1152,442 @@ export class PgPipelineEngine {
       `SELECT * FROM "${ds.backing_table}" LIMIT $1`,
       [safeLimit],
     );
-    return ok({ schema: ds.schema_json, rows: rowsRes.rows, totalRows: ds.row_count });
+    return ok({
+      schema: ds.schema_json,
+      rows: rowsRes.rows,
+      totalRows: ds.row_count,
+      visibilityMarkings: ds.visibility_markings,
+    });
+  }
+
+  private mapScheduleRow(r: {
+    schedule_id: string;
+    pipeline_id: string;
+    interval_seconds: number;
+    watermark_column: string | null;
+    last_watermark: string | null;
+    last_rows_synced: number;
+    enabled: boolean;
+    next_run_at: string | Date;
+    last_run_at: string | Date | null;
+    visibility_markings: Readonly<Record<string, JsonValue>>;
+    created_by: string;
+  }): PipelineScheduleRecord {
+    return {
+      scheduleId: r.schedule_id,
+      pipelineId: r.pipeline_id,
+      intervalSeconds: r.interval_seconds,
+      watermarkColumn: r.watermark_column,
+      lastWatermark: r.last_watermark,
+      lastRowsSynced: r.last_rows_synced,
+      enabled: r.enabled,
+      nextRunAtIso: r.next_run_at instanceof Date ? r.next_run_at.toISOString() : String(r.next_run_at),
+      lastRunAtIso: r.last_run_at
+        ? r.last_run_at instanceof Date
+          ? r.last_run_at.toISOString()
+          : String(r.last_run_at)
+        : null,
+      visibilityMarkings: r.visibility_markings,
+      createdBy: r.created_by,
+    };
+  }
+
+  public async createPipelineSchedule(args: {
+    readonly pipelineId: string;
+    readonly intervalSeconds: number;
+    readonly watermarkColumn?: string;
+    readonly token: DelegatedToken | undefined;
+  }): Promise<Result<PipelineScheduleRecord>> {
+    if (!args.token) return err('UNAUTHORIZED', 'Missing principal token (fail-closed)');
+    if (!Number.isInteger(args.intervalSeconds) || args.intervalSeconds < 60 || args.intervalSeconds > 604_800) {
+      return err('INVALID_PARAMS', 'intervalSeconds must be an integer between 60 and 604800');
+    }
+    const pipRes = await this.readOnlyPool.query<{
+      pipeline_id: string;
+      input_datasets: readonly string[];
+      visibility_markings: Readonly<Record<string, JsonValue>>;
+    }>(
+      `SELECT "pipeline_id", "input_datasets", "visibility_markings" FROM "visra_pipelines" WHERE "pipeline_id" = $1 LIMIT 1`,
+      [args.pipelineId],
+    );
+    const pip = pipRes.rows[0];
+    if (!pip || !this.canSeeMarkings(args.token, pip.visibility_markings)) {
+      return err('TARGET_NOT_FOUND', `Pipeline "${args.pipelineId}" not found`);
+    }
+
+    let watermarkCol: string | null = null;
+    if (args.watermarkColumn !== undefined && args.watermarkColumn.trim() !== '') {
+      const col = args.watermarkColumn.trim();
+      if (!isValidIdentifier(col)) {
+        return err('INVALID_IDENTIFIER', `Invalid watermarkColumn "${col}"`);
+      }
+      const primaryDs = pip.input_datasets[0];
+      if (!primaryDs) {
+        return err('INVALID_PARAMS', 'Pipeline must declare at least one input dataset for watermark sync');
+      }
+      const dsRes = await this.readOnlyPool.query<{
+        schema_json: readonly string[];
+        visibility_markings: Readonly<Record<string, JsonValue>>;
+      }>(
+        `SELECT "schema_json", "visibility_markings" FROM "visra_datasets" WHERE "name" = $1 LIMIT 1`,
+        [primaryDs],
+      );
+      const ds = dsRes.rows[0];
+      if (!ds || !this.canSeeMarkings(args.token, ds.visibility_markings)) {
+        return err('TARGET_NOT_FOUND', `Input dataset "${primaryDs}" not found`);
+      }
+      if (!ds.schema_json.includes(col)) {
+        return err('INVALID_IDENTIFIER', `Watermark column "${col}" is not in dataset "${primaryDs}"`);
+      }
+      watermarkCol = col;
+    }
+
+    const scheduleId = `sch_${randomUUID()}`;
+    const inserted = await this.writePool.query<{
+      schedule_id: string;
+      pipeline_id: string;
+      interval_seconds: number;
+      watermark_column: string | null;
+      last_watermark: string | null;
+      last_rows_synced: number;
+      enabled: boolean;
+      next_run_at: string | Date;
+      last_run_at: string | Date | null;
+      visibility_markings: Readonly<Record<string, JsonValue>>;
+      created_by: string;
+    }>(
+      `INSERT INTO "visra_pipeline_schedules"
+         ("schedule_id", "pipeline_id", "interval_seconds", "watermark_column", "visibility_markings", "created_by", "next_run_at")
+       VALUES ($1, $2, $3::int, $4, $5::jsonb, $6, NOW() + make_interval(secs => $3::int))
+       RETURNING *`,
+      [
+        scheduleId,
+        pip.pipeline_id,
+        args.intervalSeconds,
+        watermarkCol,
+        JSON.stringify(pip.visibility_markings),
+        args.token.actorId,
+      ],
+    );
+    return ok(this.mapScheduleRow(inserted.rows[0]!));
+  }
+
+  public async listPipelineSchedules(
+    token: DelegatedToken | undefined,
+  ): Promise<readonly PipelineScheduleRecord[]> {
+    if (!token) return [];
+    const res = await this.readOnlyPool.query<{
+      schedule_id: string;
+      pipeline_id: string;
+      interval_seconds: number;
+      watermark_column: string | null;
+      last_watermark: string | null;
+      last_rows_synced: number;
+      enabled: boolean;
+      next_run_at: string | Date;
+      last_run_at: string | Date | null;
+      visibility_markings: Readonly<Record<string, JsonValue>>;
+      created_by: string;
+    }>(`SELECT * FROM "visra_pipeline_schedules" ORDER BY "updated_at" DESC LIMIT 100`);
+    return res.rows
+      .filter((r) => this.canSeeMarkings(token, r.visibility_markings))
+      .map((r) => this.mapScheduleRow(r));
+  }
+
+  public async updatePipelineSchedule(args: {
+    readonly scheduleId: string;
+    readonly enabled?: boolean;
+    readonly intervalSeconds?: number;
+    readonly token: DelegatedToken | undefined;
+  }): Promise<Result<PipelineScheduleRecord>> {
+    if (!args.token) return err('UNAUTHORIZED', 'Missing principal token (fail-closed)');
+    const visible = await this.listPipelineSchedules(args.token);
+    const existing = visible.find((s) => s.scheduleId === args.scheduleId);
+    if (!existing) {
+      return err('TARGET_NOT_FOUND', `Schedule "${args.scheduleId}" not found`);
+    }
+    const nextInterval = args.intervalSeconds ?? existing.intervalSeconds;
+    if (!Number.isInteger(nextInterval) || nextInterval < 60 || nextInterval > 604_800) {
+      return err('INVALID_PARAMS', 'intervalSeconds must be an integer between 60 and 604800');
+    }
+    const nextEnabled = args.enabled ?? existing.enabled;
+    const updated = await this.writePool.query<{
+      schedule_id: string;
+      pipeline_id: string;
+      interval_seconds: number;
+      watermark_column: string | null;
+      last_watermark: string | null;
+      last_rows_synced: number;
+      enabled: boolean;
+      next_run_at: string | Date;
+      last_run_at: string | Date | null;
+      visibility_markings: Readonly<Record<string, JsonValue>>;
+      created_by: string;
+    }>(
+      `UPDATE "visra_pipeline_schedules"
+       SET "enabled" = $2, "interval_seconds" = $3, "updated_at" = NOW()
+       WHERE "schedule_id" = $1
+       RETURNING *`,
+      [args.scheduleId, nextEnabled, nextInterval],
+    );
+    return ok(this.mapScheduleRow(updated.rows[0]!));
+  }
+
+  public async deletePipelineSchedule(args: {
+    readonly scheduleId: string;
+    readonly token: DelegatedToken | undefined;
+  }): Promise<Result<{ readonly deleted: true; readonly scheduleId: string }>> {
+    if (!args.token) return err('UNAUTHORIZED', 'Missing principal token (fail-closed)');
+    const visible = await this.listPipelineSchedules(args.token);
+    if (!visible.some((s) => s.scheduleId === args.scheduleId)) {
+      return err('TARGET_NOT_FOUND', `Schedule "${args.scheduleId}" not found`);
+    }
+    await this.writePool.query(`DELETE FROM "visra_pipeline_schedules" WHERE "schedule_id" = $1`, [args.scheduleId]);
+    return ok({ deleted: true, scheduleId: args.scheduleId });
+  }
+
+  /**
+   * Leader-safe atomic claim using FOR UPDATE SKIP LOCKED; advances next_run_at immediately
+   * so multi-node reconcilers never enqueue duplicate sync jobs for the same window.
+   */
+  public async claimDueSchedules(limit = 20): Promise<readonly PipelineScheduleRecord[]> {
+    const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+    const client = await this.writePool.connect();
+    try {
+      await client.query('BEGIN');
+      const res = await client.query<{
+        schedule_id: string;
+        pipeline_id: string;
+        interval_seconds: number;
+        watermark_column: string | null;
+        last_watermark: string | null;
+        last_rows_synced: number;
+        enabled: boolean;
+        next_run_at: string | Date;
+        last_run_at: string | Date | null;
+        visibility_markings: Readonly<Record<string, JsonValue>>;
+        created_by: string;
+      }>(
+        `WITH due AS (
+           SELECT "schedule_id"
+           FROM "visra_pipeline_schedules"
+           WHERE "enabled" = TRUE AND "next_run_at" <= NOW()
+           ORDER BY "next_run_at" ASC
+           LIMIT $1
+           FOR UPDATE SKIP LOCKED
+         )
+         UPDATE "visra_pipeline_schedules" AS s
+         SET "next_run_at" = NOW() + make_interval(secs => s."interval_seconds"),
+             "updated_at" = NOW()
+         FROM due
+         WHERE s."schedule_id" = due."schedule_id"
+         RETURNING s.*`,
+        [safeLimit],
+      );
+      await client.query('COMMIT');
+      return res.rows.map((r) => this.mapScheduleRow(r));
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Executes a full or watermark-based incremental sync atomically inside Postgres.
+   * Watermark only advances inside the same transaction as the appended rows.
+   */
+  public async runIncrementalSync(args: {
+    readonly scheduleId: string;
+    readonly token: DelegatedToken | undefined;
+  }): Promise<Result<IncrementalSyncResult>> {
+    if (!args.token) return err('UNAUTHORIZED', 'Missing principal token (fail-closed)');
+    const schRes = await this.readOnlyPool.query<{
+      schedule_id: string;
+      pipeline_id: string;
+      watermark_column: string | null;
+      last_watermark: string | null;
+      visibility_markings: Readonly<Record<string, JsonValue>>;
+    }>(
+      `SELECT "schedule_id", "pipeline_id", "watermark_column", "last_watermark", "visibility_markings"
+       FROM "visra_pipeline_schedules" WHERE "schedule_id" = $1 LIMIT 1`,
+      [args.scheduleId],
+    );
+    const sch = schRes.rows[0];
+    if (!sch || !this.canSeeMarkings(args.token, sch.visibility_markings)) {
+      return err('TARGET_NOT_FOUND', `Schedule "${args.scheduleId}" not found`);
+    }
+
+    if (!sch.watermark_column) {
+      const fullRun = await this.runPipeline({ pipelineId: sch.pipeline_id, token: args.token });
+      if (!fullRun.ok) return fullRun;
+      await this.writePool.query(
+        `UPDATE "visra_pipeline_schedules"
+         SET "last_run_at" = NOW(), "last_rows_synced" = $2, "updated_at" = NOW()
+         WHERE "schedule_id" = $1`,
+        [sch.schedule_id, fullRun.value.rowsWritten],
+      );
+      return ok({
+        scheduleId: sch.schedule_id,
+        pipelineId: sch.pipeline_id,
+        runId: fullRun.value.runId,
+        status: 'SUCCEEDED',
+        rowsSynced: fullRun.value.rowsWritten,
+        previousWatermark: null,
+        newWatermark: null,
+      });
+    }
+
+    const pipRes = await this.readOnlyPool.query<{
+      pipeline_id: string;
+      input_datasets: readonly string[];
+      output_dataset_name: string;
+      output_table: string;
+      visibility_markings: Readonly<Record<string, JsonValue>>;
+    }>(
+      `SELECT "pipeline_id", "input_datasets", "output_dataset_name", "output_table", "visibility_markings"
+       FROM "visra_pipelines" WHERE "pipeline_id" = $1 LIMIT 1`,
+      [sch.pipeline_id],
+    );
+    const pip = pipRes.rows[0];
+    if (!pip || !this.canSeeMarkings(args.token, pip.visibility_markings)) {
+      return err('TARGET_NOT_FOUND', `Pipeline "${sch.pipeline_id}" not found`);
+    }
+    const primaryDsName = pip.input_datasets[0];
+    if (!primaryDsName || !isValidIdentifier(pip.output_table) || !isValidIdentifier(sch.watermark_column)) {
+      return err('INVALID_IDENTIFIER', 'Invalid incremental sync pipeline or watermark identifier');
+    }
+
+    const dsRes = await this.readOnlyPool.query<{
+      dataset_id: string;
+      backing_table: string;
+      schema_json: readonly string[];
+      visibility_markings: Readonly<Record<string, JsonValue>>;
+    }>(
+      `SELECT "dataset_id", "backing_table", "schema_json", "visibility_markings"
+       FROM "visra_datasets" WHERE "name" = $1 LIMIT 1`,
+      [primaryDsName],
+    );
+    const inputDs = dsRes.rows[0];
+    if (!inputDs || !this.canSeeMarkings(args.token, inputDs.visibility_markings)) {
+      return err('TARGET_NOT_FOUND', `Input dataset "${primaryDsName}" not found`);
+    }
+    if (!isValidIdentifier(inputDs.backing_table) || !inputDs.schema_json.includes(sch.watermark_column)) {
+      return err('INVALID_IDENTIFIER', 'Input backing table or watermark column invalid');
+    }
+    for (const col of inputDs.schema_json) {
+      if (!isValidIdentifier(col)) {
+        return err('INVALID_IDENTIFIER', `Invalid column "${col}"`);
+      }
+    }
+
+    const wmCol = sch.watermark_column;
+    const prevWm = sch.last_watermark;
+    const deltaRes =
+      prevWm === null
+        ? await this.readOnlyPool.query<Record<string, JsonValue>>(
+            `SELECT * FROM "${inputDs.backing_table}" WHERE "${wmCol}" IS NOT NULL ORDER BY "${wmCol}"::text ASC LIMIT $1`,
+            [MAX_DATASET_ROWS],
+          )
+        : await this.readOnlyPool.query<Record<string, JsonValue>>(
+            `SELECT * FROM "${inputDs.backing_table}" WHERE "${wmCol}" IS NOT NULL AND "${wmCol}"::text > $1 ORDER BY "${wmCol}"::text ASC LIMIT $2`,
+            [prevWm, MAX_DATASET_ROWS],
+          );
+
+    const runId = `run_${randomUUID()}`;
+    const startedAtIso = new Date().toISOString();
+    const client = await this.writePool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO "visra_pipeline_runs" ("run_id", "pipeline_id", "status", "triggered_by", "started_at")
+         VALUES ($1, $2, 'RUNNING', $3, $4)`,
+        [runId, pip.pipeline_id, args.token.actorId, startedAtIso],
+      );
+
+      await client.query(
+        `CREATE TABLE IF NOT EXISTS "${pip.output_table}" (LIKE "${inputDs.backing_table}")`,
+      );
+      let newWm = prevWm;
+      if (deltaRes.rows.length > 0) {
+        const cols = inputDs.schema_json;
+        const colSql = cols.map((c) => `"${c}"`).join(', ');
+        const phSql = cols.map((_, i) => `$${i + 1}`).join(', ');
+        const insertSql = `INSERT INTO "${pip.output_table}" (${colSql}) VALUES (${phSql})`;
+        for (const row of deltaRes.rows) {
+          await client.query(
+            insertSql,
+            cols.map((c) => row[c] ?? null),
+          );
+          const candidateWm = row[wmCol] !== null && row[wmCol] !== undefined ? String(row[wmCol]) : null;
+          if (candidateWm !== null && (newWm === null || candidateWm > newWm)) {
+            newWm = candidateWm;
+          }
+        }
+      }
+
+      const cntRes = await client.query<{ cnt: string | number }>(
+        `SELECT COUNT(*) AS "cnt" FROM "${pip.output_table}"`,
+      );
+      const totalOutRows = Number(cntRes.rows[0]?.cnt ?? 0);
+      const outDsId = `ds_${randomUUID()}`;
+      const savedDsRes = await client.query<{ dataset_id: string }>(
+        `INSERT INTO "visra_datasets"
+           ("dataset_id", "name", "backing_table", "schema_json", "row_count", "version", "visibility_markings", "updated_at")
+         VALUES ($1, $2, $3, $4::jsonb, $5, 1, $6::jsonb, NOW())
+         ON CONFLICT ("name") DO UPDATE
+         SET "schema_json" = EXCLUDED."schema_json",
+             "row_count" = EXCLUDED."row_count",
+             "version" = "visra_datasets"."version" + 1,
+             "updated_at" = NOW()
+         RETURNING "dataset_id"`,
+        [
+          outDsId,
+          pip.output_dataset_name,
+          pip.output_table,
+          JSON.stringify(inputDs.schema_json),
+          totalOutRows,
+          JSON.stringify(pip.visibility_markings),
+        ],
+      );
+      await this.upsertLineage(client, 'dataset', inputDs.dataset_id, 'pipeline', pip.pipeline_id, 'feeds');
+      await this.upsertLineage(client, 'pipeline', pip.pipeline_id, 'dataset', savedDsRes.rows[0]!.dataset_id, 'produces');
+
+      await client.query(
+        `UPDATE "visra_pipeline_runs"
+         SET "status" = 'SUCCEEDED', "rows_written" = $2, "finished_at" = NOW()
+         WHERE "run_id" = $1`,
+        [runId, deltaRes.rows.length],
+      );
+      await client.query(
+        `UPDATE "visra_pipeline_schedules"
+         SET "last_watermark" = $2, "last_rows_synced" = $3, "last_run_at" = NOW(), "updated_at" = NOW()
+         WHERE "schedule_id" = $1`,
+        [sch.schedule_id, newWm, deltaRes.rows.length],
+      );
+      await client.query('COMMIT');
+      return ok({
+        scheduleId: sch.schedule_id,
+        pipelineId: pip.pipeline_id,
+        runId,
+        status: 'SUCCEEDED',
+        rowsSynced: deltaRes.rows.length,
+        previousWatermark: prevWm,
+        newWatermark: newWm,
+      });
+    } catch (e) {
+      await client.query('ROLLBACK');
+      const msg = e instanceof Error ? e.message : String(e);
+      await this.writePool.query(
+        `INSERT INTO "visra_pipeline_runs" ("run_id", "pipeline_id", "status", "error_message", "triggered_by", "started_at", "finished_at")
+         VALUES ($1, $2, 'FAILED', $3, $4, $5, NOW())`,
+        [runId, pip.pipeline_id, msg, args.token.actorId, startedAtIso],
+      );
+      return err('SQL_PITFALL_REJECTED', msg);
+    } finally {
+      client.release();
+    }
   }
 
   public async aggregateDataset(args: {
