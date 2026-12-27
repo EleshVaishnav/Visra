@@ -161,9 +161,9 @@ test('OidcJwtVerifier verifies RS256 JWKS tokens, rejects alg confusion / bad is
 });
 
 test('Multi-cloud Terraform modules enforce TLS/private access/encryption with zero default passwords', async () => {
-  const aws = await fs.readFile(path.resolve(process.cwd(), 'infra/terraform/aws/main.tf'), 'utf8');
-  const gcp = await fs.readFile(path.resolve(process.cwd(), 'infra/terraform/gcp/main.tf'), 'utf8');
-  const azure = await fs.readFile(path.resolve(process.cwd(), 'infra/terraform/azure/main.tf'), 'utf8');
+  const aws = await fs.readFile(path.resolve(process.cwd(), 'experimental/terraform/aws/main.tf'), 'utf8');
+  const gcp = await fs.readFile(path.resolve(process.cwd(), 'experimental/terraform/gcp/main.tf'), 'utf8');
+  const azure = await fs.readFile(path.resolve(process.cwd(), 'experimental/terraform/azure/main.tf'), 'utf8');
 
   assert.match(aws, /manage_master_user_password\s*=\s*true/);
   assert.match(aws, /storage_encrypted\s*=\s*true/);

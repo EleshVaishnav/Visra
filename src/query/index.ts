@@ -168,6 +168,8 @@ export function buildBoundedSelectSql(
         whereClauses.push(`${quoted} ${opMap[f.op]} ${bind(f.value as JsonPrimitive)}`);
         break;
       }
+      default:
+        return err('INVALID_PARAMS', `Unsupported filter operator "${String((f as { op?: unknown }).op)}"`);
     }
   }
 

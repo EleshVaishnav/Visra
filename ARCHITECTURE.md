@@ -1,7 +1,7 @@
 # Architecture Specification — Visra
 
 > **Status:** Locked architecture-only baseline (zero code).  
-> **Positioning:** *"A Postgres-backed action-ledger and write-fence sidecar for single-effect external mutations—not a Palantir clone, query engine, or read-side inference boundary."*
+> **Positioning:** *"A PostgreSQL 17 ontology and action-firewall engine for single-effect external mutations, visibility-scoped reads, and taint-gated AI proposals — not a query federation engine, distributed saga coordinator, or read-side inference boundary."*
 
 ## 1. High-Level Architectural Layers
 

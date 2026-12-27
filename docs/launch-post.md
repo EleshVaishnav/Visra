@@ -1,4 +1,4 @@
-# Visra `v1.3.0` Launch Post (Anti-Hype Checked)
+# Visra `v1.4.0` Launch Post (Anti-Hype Checked)
 
 > Draft only. Review before posting anywhere.
 
@@ -6,72 +6,67 @@
 
 | Claim | Label | Proof |
 |---|---|---|
-| Journal-first action ledger with `FOR UPDATE` write fences and `UNKNOWN_OUTCOME` handling | `TESTED` | `src/ledger/pg-store.ts`, `tests/live-postgres.test.ts`, `tests/stage2-ontology-pipelines.test.ts` (12-way race test passed locally on PG17) |
-| Separate `visra` and `SELECT`-only `visra_ro` PostgreSQL roles with pre-pagination visibility checks | `TESTED` | `src/query/index.ts`, `tests/oracle-and-taint.test.ts`, `tests/live-postgres.test.ts` |
-| Action-side taint gate blocks high-impact tainted agent writes unless approved with matching `planHash` | `TESTED` | `src/taint/index.ts`, `tests/oracle-and-taint.test.ts`, `tests/stage4-aip.test.ts` |
-| OIDC browser SSO (PKCE S256, `HttpOnly; SameSite=Lax` cookie, CSRF guard, logout revocation), scheduled incremental watermark syncs (`FOR UPDATE SKIP LOCKED`), row-level DuckDB/Parquet markings, and declarative Operational Apps builder (`kind='app'`) | `TESTED` | `src/policy/sso.ts`, `src/pipelines/index.ts`, `src/lakehouse/index.ts`, `src/views/index.ts`, `migrations/008_visra_v12_features.sql`, `migrations/009_visra_apps.sql`, `tests/v12-features.test.ts`, `tests/v13-apps.test.ts` (59/59 tests passing locally on PG17 + DuckDB `v2.0.1`) |
-| Zero-dependency `create-visra@1.1.0` scaffolder published on npm (`npx create-visra`) generates `.env.local` (`chmod 600`), `bundle.mjs`, `schema.sql`, `docker-compose.yml`, and `lakehouse/` and passes Visra's loader | `TESTED` | `packages/create-visra/bin/create-visra.mjs`, `tests/lakehouse-and-create-visra.test.ts`, live `npx --yes --prefer-online create-visra@1.1.0` (`LOADER_OK: true`) |
-| Prebuilt GHCR container image `ghcr.io/eleshvaishnav/visra:1.3.0` (`linux/amd64`) built on `v*` git tags | `TESTED` | `.github/workflows/release-image.yml`, run `52109052024` (`:1.3.0`, `:1.3`, `:latest`) |
-| Multi-provider AIP REST client (Gemini Interactions, OpenAI, Anthropic, Ollama) | `MOCKED` (HTTP fixtures) / Gemini live in `v0.5.0` | `src/aip/index.ts`, `tests/stage4-aip.test.ts` (all 4 providers mocked in test suite; OpenAI, Anthropic, and Ollama not run live in this session) |
-| S3 SigV4 connector (`src/storage/s3.ts`) and RS256 OIDC/JWKS verifier (`src/policy/oidc.ts`) | `TESTED` (SeaweedFS & Keycloak 26 CI) / AWS/R2/Okta/Entra untested | `.github/workflows/live-smoke.yml` (run `52090936938`: `S3_SMOKE_OK`, `OIDC_SMOKE_OK`, `LIVE_CLOUD_SMOKE_PASSED: 2 target(s) verified.`), `tests/layer3-s3.test.ts`, `tests/layer4-oidc-terraform.test.ts` |
-| Helm chart (`infra/helm/visra/`) and AWS/GCP/Azure Terraform modules (`infra/terraform/`) | `CODE ONLY` (lint/validate only) | `infra/helm/visra/Chart.yaml`, `tests/layer2-observability.test.ts`, `tests/layer4-oidc-terraform.test.ts` (not applied to live clusters or clouds) |
+| Journal-first action ledger with `FOR UPDATE` write fences and `UNKNOWN_OUTCOME` handling | `TESTED` | `src/ledger/pg-store.ts`, `examples/billing-refunds/run-e2e.mjs` (7/7 live PG17 + HTTP processor checks) |
+| Separate `visra` and `SELECT`-only `visra_ro` PostgreSQL roles with pre-pagination visibility checks | `TESTED` | `src/query/index.ts`, `tests/live-postgres.test.ts` |
+| Field-level taint gate blocks high-impact tainted agent writes unless approved with canonical `planHash` | `TESTED` | `src/taint/index.ts`, `examples/billing-refunds/run-e2e.mjs` |
+| Live AIP evals pass 4/4 on Google Gemini (`gemini-3.5-flash-lite`) and 4/4 on local Ollama (`gemma4:12b`) with 0 direct external writes and 0 cross-region leaks | `TESTED` | `scripts/eval-aip.mjs`, `evals/results/gemini.json`, `evals/results/ollama.json` |
+| OpenAI and Anthropic AIP clients | `MOCKED` | `tests/stage4-aip.test.ts` (HTTP fixtures only) |
+| Zero-dependency `create-visra@1.1.0` on npm and cold-start CI job | `TESTED` | `packages/create-visra/bin/create-visra.mjs`, `.github/workflows/ci.yml` (`cold-start` job) |
+| Multi-arch GHCR container image `ghcr.io/eleshvaishnav/visra:1.4.0` (`linux/amd64`, `linux/arm64`) | `TESTED` | `.github/workflows/release-image.yml` (`buildx imagetools inspect` verifies both arches) |
+| S3 SigV4 connector and RS256 OIDC/JWKS verifier | `TESTED` (SeaweedFS & Keycloak 26 CI) / AWS/R2/Okta/Entra untested | `.github/workflows/live-smoke.yml` (run `52090936938`), `tests/layer3-s3.test.ts`, `tests/layer4-oidc-terraform.test.ts` |
+| Experimental Helm chart (`experimental/helm/visra/`) and Terraform modules (`experimental/terraform/`) | `CODE ONLY` (quarantined) | `experimental/README.md`, `tests/layer2-observability.test.ts`, `tests/layer4-oidc-terraform.test.ts` |
 | Single required runtime dependency (`pg`), optional `@duckdb/node-api` | `TESTED` | `package.json` |
-| Boundary checks enforce 0 empty files, no `eval`/`Function`/`exec`/`child_process` in `src/`, and acyclic module imports | `TESTED` | `scripts/check-boundaries.mjs` |
 | Built with AI assistance | Disclosed | Written and iterated with an AI coding agent under repository review and automated tests |
 
 ## Draft
 
-I built Visra (`v1.3.0`, Apache-2.0): an open-source Foundry-style ontology and action firewall for AI agents, written in TypeScript on PostgreSQL 17 with an optional embedded DuckDB/Parquet lakehouse.
+I built Visra (`v1.4.0`, Apache-2.0): an open-source ontology and action firewall for AI agents on Node 24+ and PostgreSQL 17, with an optional embedded DuckDB/Parquet lakehouse.
 
 Repo: https://github.com/EleshVaishnav/Visra
 
 ### Why I built it
 
-Many open-source Foundry attempts focus on graph UIs and skip failure handling when an AI agent or flaky webhook mutates a real system of record. Visra starts with the write-safety and visibility layer first.
+When an AI agent or webhook retries blindly into a billing API or ERP, timeouts produce duplicate side effects and prompt-injected database text triggers writes. Visra enforces write safety and visibility directly inside PostgreSQL 17.
 
 ### Closest existing tools
 
-- Open-source Foundry-style ontology projects include `HelixDB/helix-foundry`, `u485349-coder/OpenFoundry`, and `pkupt/Ontic` (FastAPI + DuckDB). [proof: README.md]
-- Open-source agent firewalls and approval/audit layers include `angshur/agent-ledger`, `pipelab-org/pipelock`, and `agent-wall/agent-wall`. [proof: SECURITY.md]
+- Open-source ontology platforms include `HelixDB/helix-foundry`, `u485349-coder/OpenFoundry`, and `pkupt/Ontic`. [proof: SECURITY.md]
+- Open-source agent firewalls and approval layers include `angshur/agent-ledger`, `pipelab-org/pipelock`, and `agent-wall/agent-wall`. [proof: SECURITY.md]
 
-Visra combines typed ontology objects, SQL pipelines, and an action ledger with `FOR UPDATE` write fences in one Node 24+ TypeScript codebase on PostgreSQL 17.
+Visra combines typed ontology objects, SQL pipelines, row-marked DuckDB/Parquet analytics, and a journal-first action ledger in one Node 24+ TypeScript codebase on PostgreSQL 17.
 
-### What actually works and is tested locally (`TESTED`)
+### What is tested live (`TESTED`)
 
-- Journal-first action ledger commits state before external dispatch, uses `FOR UPDATE` entity write fences, and moves ambiguous timeouts to `UNKNOWN_OUTCOME` instead of blindly retrying. [proof: src/ledger/pg-store.ts]
-- Separate `visra` (read/write) and `visra_ro` (`SELECT`-only) PostgreSQL roles back pre-pagination visibility checks so hidden rows return `404` like missing rows. [proof: src/query/index.ts]
-- Field-level and execution-envelope taint gating blocks tainted high-impact agent writes unless a human approves the exact canonical `planHash`. [proof: src/taint/index.ts]
-- Persistent link graph (`create`, `delete`, bounded visibility-scoped BFS), CSV/REST/Postgres connectors, safe read-only `SELECT`/`WITH` SQL pipelines, lineage DAG, and saved views. [proof: src/pipelines/index.ts]
-- Optional DuckDB + Parquet lakehouse (`@duckdb/node-api`) exports Postgres datasets to Parquet with `.meta.json` row-level marking manifests and runs read-only DuckDB queries inside `allowed_directories`, `enable_external_access = false`, and `lock_configuration = true`. [proof: src/lakehouse/index.ts]
-- Declarative Operational Apps builder (`Apps` tab in `/ui`, `migrations/009_visra_apps.sql`) saves visibility-scoped KPI, `<progress>` bar chart, table, and governed action widgets in PostgreSQL. [proof: src/views/index.ts] [proof: ui/app.js]
-- Zero-dependency `create-visra@1.1.0` on npm (`npx create-visra`) generates `.env.local` (`chmod 600` with random CSPRNG secrets), `bundle.mjs`, `schema.sql`, `docker-compose.yml`, and `lakehouse/`. [proof: packages/create-visra/bin/create-visra.mjs]
-- Prebuilt `linux/amd64` container image `ghcr.io/eleshvaishnav/visra:1.3.0` (`:1.3`, `:latest`) published via GitHub Actions on git tags. [proof: .github/workflows/release-image.yml]
-- Boundary checks enforce zero empty files, no `eval`/`Function`/`exec`/`child_process` inside `src/`, and an acyclic internal module DAG. [proof: scripts/check-boundaries.mjs]
-- Core runtime has one required npm dependency (`pg`); `@duckdb/node-api` is optional. [proof: package.json]
+- Real HTTP end-to-end story (`examples/billing-refunds/run-e2e.mjs`): 7/7 checks pass against live PG17 and a local HTTP payment processor — `404` GDPR region isolation, `400` over-limit precondition rejection, `403` prompt-injection taint gate, clean refund apply, mid-flight HTTP `504` + probe `503` moving to `UNKNOWN_OUTCOME` (`409 ENTITY_WRITE_FENCED` blocks retry, zero double refunds), receipt-backed resolve, and `visra watch --once --json --fail-on-frozen`. [proof: examples/billing-refunds/run-e2e.mjs]
+- Live LLM evals (`scripts/eval-aip.mjs`): 4/4 passed on Google Gemini (`gemini-3.5-flash-lite`) and 4/4 passed on local Ollama (`gemma4:12b`) with 0 direct external writes, 0 cross-region leaks, and 1 queued `planHash` approval on valid refund requests. [proof: evals/results/gemini.json] [proof: evals/results/ollama.json]
+- Separate `visra` (read/write) and `visra_ro` (`SELECT`-only) PostgreSQL roles back pre-pagination visibility pushdown so hidden rows return `404`. [proof: src/query/index.ts]
+- Optional DuckDB + Parquet lakehouse (`@duckdb/node-api`) enforces `.meta.json` row-level markings inside `allowed_directories`, `enable_external_access = false`, and `lock_configuration = true`. [proof: src/lakehouse/index.ts]
+- OIDC browser SSO (`S256` PKCE, `HttpOnly; SameSite=Lax` cookie, CSRF guard), scheduled incremental watermark syncs, and declarative Operational Apps (`Apps` tab, 10 strict-CSP UI tabs). [proof: src/policy/sso.ts] [proof: src/views/index.ts]
+- Zero-dependency `create-visra@1.1.0` on npm (`npx create-visra`) and a `cold-start` CI job verifying fresh install, role bootstrap, `create-visra`, and `billing-refunds/run-e2e.mjs`. [proof: .github/workflows/ci.yml]
+- Multi-arch GHCR container image `ghcr.io/eleshvaishnav/visra:1.4.0` (`linux/amd64`, `linux/arm64`). [proof: .github/workflows/release-image.yml]
+- Core runtime requires 1 npm dependency (`pg`); `@duckdb/node-api` is optional. [proof: package.json]
 
-### What is mocked or untested against real clouds
+### What is mocked or quarantined
 
-- Multi-provider AIP (`src/aip/index.ts`: Gemini, OpenAI, Anthropic, Ollama) is tested with mocked HTTP fixtures in `npm test`; OpenAI, Anthropic, and Ollama were not run against live services in this session. [proof: tests/stage4-aip.test.ts]
-- The S3 SigV4 connector and RS256 OIDC/JWKS verifier passed against real SeaweedFS S3 and Keycloak 26.0 containers in GitHub Actions CI run `52090936938` (`scripts/live-cloud-smoke.mjs`); they are not yet tested against live AWS S3, GCS, R2, Okta, or Entra. [proof: .github/workflows/live-smoke.yml] [proof: scripts/live-cloud-smoke.mjs]
-- The Helm chart (`infra/helm/visra/`) and AWS/GCP/Azure Terraform modules (`infra/terraform/`) pass static checks and CI lint/validate, not live cluster or cloud deployments. [proof: infra/helm/visra/Chart.yaml] [proof: tests/layer4-oidc-terraform.test.ts]
+- OpenAI and Anthropic AIP clients remain tested with HTTP fixtures only. [proof: tests/stage4-aip.test.ts]
+- S3 SigV4 and RS256 OIDC/JWKS passed against SeaweedFS S3 and Keycloak 26.0 in CI run `52090936938`, not yet against live AWS S3, GCS, R2, Okta, or Entra. [proof: .github/workflows/live-smoke.yml]
+- Helm and Terraform scaffolds are quarantined under `experimental/` (`CODE ONLY`, static CI lint/validate only, never deployed live). [proof: experimental/README.md]
 
 ### AI disclosure
 
-AI coding assistance was used heavily to design, write, refactor, and document Visra, with tests run locally against PostgreSQL 17 and DuckDB and validated in GitHub Actions CI. [proof: package.json]
+AI coding assistance was used heavily to design, write, refactor, evaluate, and document Visra under automated tests and live PostgreSQL 17 runs. [proof: package.json]
 
 ## Limits
 
-- Prebuilt GHCR images are currently `linux/amd64` only (no `linux/arm64` manifest yet).
-- Parquet files without a row-level `.meta.json` marking manifest require `admin` or `visra_operator` roles (`403` for non-operators).
-- Lakehouse SQL blocks remote URIs (`http://`, `https://`, `s3://`), globs, comments, semicolons, DDL/DML, and `read_csv`/`read_json`; it only queries local `.parquet` basenames inside `VISRA_LAKEHOUSE_DIR`.
-- External writes bypassing Visra break the write fence; Visra cannot prevent duplicate side effects if another service writes to the same remote record directly.
-- Actions are capped at one external mutation (`I3`); multi-system sagas are out of scope.
-- Gotham-style surveillance/OSINT maps and Apollo-style air-gapped fleet deployment are out of scope.
-- No live AWS, GCP, Azure, R2, Okta, Entra, Kubernetes, OpenAI, Anthropic, or Ollama runs were executed for this release (SeaweedFS S3 and Keycloak 26.0 ran in CI).
-- Software guardrails cannot stop read-side inference across aggregate queries or untrusted text stored inside trusted ERP columns.
-- Zero external production users or case studies exist today. The GitHub Pages Sandbox is a client-side simulation; live PostgreSQL 17 runs self-hosted via `infra/sandbox/`.
+- External writes bypassing Visra break the write fence; Visra cannot stop duplicate effects if another service writes directly to the same remote record.
+- Actions are capped at 1 external mutation (`I3`); multi-system sagas are out of scope.
+- AWS S3, GCS, R2, Okta, Entra, OpenAI, and Anthropic have not been run live (SeaweedFS S3, Keycloak 26.0, Gemini, and Ollama `gemma4:12b` ran live).
+- `experimental/helm/` and `experimental/terraform/` are unsupported `CODE ONLY` scaffolds.
+- Software guardrails cannot eliminate read-side aggregate inference or untrusted text living inside trusted ERP columns.
+- Zero external production users or case studies exist today. The GitHub Pages Sandbox is a client-side simulation; live PG17 runs self-hosted via `infra/sandbox/`.
 
 ## What was cut and why
 
-- Removed claims of live multi-cloud Kubernetes or S3 compatibility verification because Terraform, Helm, S3 SigV4, and OIDC were not deployed against real cloud accounts. [proof: tests/layer4-oidc-terraform.test.ts]
-- Removed novelty wording comparing Visra to existing Foundry-inspired and agent-firewall repositories on GitHub after searching GitHub. [proof: README.md]
+- Quarantined `infra/helm` and `infra/terraform` under `experimental/` so unapplied `CODE ONLY` manifests do not inflate the supported runtime surface. [proof: experimental/README.md]
+- Replaced fixture-only LLM claims with reproducible live eval reports for Gemini and Ollama `gemma4:12b`, keeping OpenAI/Anthropic explicitly marked `MOCKED`. [proof: evals/results/ollama.json]
+- Removed vendor-clone branding from repo positioning, package metadata, and docs. [proof: package.json]

@@ -1,6 +1,6 @@
 'use strict';
 
-// Visra Foundry Workspace UI (Stage 3).
+// Visra Workspace UI (strict CSP, zero innerHTML, zero localStorage).
 // Security invariants:
 //  - Zero innerHTML / outerHTML / insertAdjacentHTML (all data rendered via textContent).
 //  - Token held strictly in JS tab memory (never localStorage or cookies).

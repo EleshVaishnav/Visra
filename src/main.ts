@@ -1532,6 +1532,9 @@ export function createVisraHttpHandler(ctx: VisraServerContext): http.RequestLis
         sendJson(res, 413, err('INVALID_PARAMS', 'Request body exceeds 256KB limit'));
         return;
       }
+      if (ctx.logger) {
+        ctx.logger.error('http_unhandled_error', { method, path: url.pathname, error: msg.slice(0, 240) });
+      }
       sendJson(res, 500, err('INVALID_PARAMS', 'Internal error'));
     }
   };

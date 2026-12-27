@@ -115,10 +115,10 @@ jobs:
           curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz | tar -xz -C /usr/local/bin kubeconform
           kubeconform -v
 
-      - name: Lint Helm chart (default & all optional features enabled)
+      - name: Lint experimental Helm chart (default & all optional features enabled)
         run: |
-          helm lint infra/helm/visra --strict
-          helm lint infra/helm/visra --strict \
+          helm lint experimental/helm/visra --strict
+          helm lint experimental/helm/visra --strict \
             --set autoscaling.api.enabled=true \
             --set autoscaling.worker.enabled=true \
             --set pdb.enabled=true \
@@ -129,9 +129,9 @@ jobs:
             --set existingSecret.metricsTokenEnabled=true \
             --set existingSecret.aipApiKeyEnabled=true
 
-      - name: Validate rendered Kubernetes manifests with kubeconform
+      - name: Validate rendered experimental Kubernetes manifests with kubeconform
         run: |
-          helm template visra infra/helm/visra \
+          helm template visra experimental/helm/visra \
             --set autoscaling.api.enabled=true \
             --set autoscaling.worker.enabled=true \
             --set pdb.enabled=true \
@@ -151,12 +151,78 @@ jobs:
           terraform_version: "1.10.5"
           terraform_wrapper: false
 
-      - name: Check Terraform formatting
-        run: terraform fmt -check -recursive infra/terraform
+      - name: Check experimental Terraform formatting
+        run: terraform fmt -check -recursive experimental/terraform
 
-      - name: Validate AWS, GCP, and Azure Terraform modules (no backend)
+      - name: Validate experimental AWS, GCP, and Azure Terraform modules (no backend)
         run: |
           for cloud in aws gcp azure; do
-            echo "=== Validating infra/terraform/$cloud ==="
-            (cd "infra/terraform/$cloud" && terraform init -backend=false -input=false && terraform validate)
+            echo "=== Validating experimental/terraform/$cloud ==="
+            (cd "experimental/terraform/$cloud" && terraform init -backend=false -input=false && terraform validate)
           done
+
+  cold-start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: visra
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_superuser_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d visra"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: ci_superuser_password
+      DATABASE_URL: postgres://visra:cold_rw_password@127.0.0.1:5432/visra
+      DATABASE_READONLY_URL: postgres://visra_ro:cold_ro_password@127.0.0.1:5432/visra
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Fresh install & build
+        run: npm ci && npm run build
+
+      - name: Bootstrap separate Postgres roles & apply migrations
+        run: |
+          psql -d visra -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE visra LOGIN PASSWORD 'cold_rw_password';
+          CREATE ROLE visra_ro LOGIN PASSWORD 'cold_ro_password';
+          ALTER DATABASE visra OWNER TO visra;
+          GRANT ALL ON SCHEMA public TO visra;
+          GRANT USAGE ON SCHEMA public TO visra_ro;
+          ALTER DEFAULT PRIVILEGES FOR ROLE visra IN SCHEMA public GRANT SELECT ON TABLES TO visra_ro;
+          SQL
+          VISRA_TOKEN_SIGNING_KEY="$(node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")" \
+            node dist/src/main.js --role=cli migrate
+          psql -d visra -v ON_ERROR_STOP=1 <<'SQL'
+          GRANT SELECT ON ALL TABLES IN SCHEMA public TO visra_ro;
+          REVOKE SELECT ON TABLE visra_sso_flows FROM visra_ro;
+          REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA public FROM visra_ro;
+          SQL
+
+      - name: Cold-start create-visra npm package & validate scaffolded bundle
+        run: |
+          npx --yes --prefer-online create-visra@1.1.0 /tmp/cold-visra-app
+          node --input-type=module -e "
+            import { loadDomainBundleFromPath } from './dist/src/loader.js';
+            const res = await loadDomainBundleFromPath('/tmp/cold-visra-app/bundle.mjs');
+            if (!res.ok) { console.error(res.error); process.exit(1); }
+            console.log('COLD_SCAFFOLD_LOADER_OK:', res.value.name);
+          "
+
+      - name: Run full non-toy billing-refunds HTTP E2E story cold
+        run: node examples/billing-refunds/run-e2e.mjs

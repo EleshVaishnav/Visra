@@ -1,76 +1,84 @@
 # Visra
 
-**Open-source Foundry Ontology & Action Firewall for AI Agents — on PostgreSQL 17, with an optional embedded DuckDB/Parquet lakehouse.**
+**Open-source ontology and action firewall for AI agents — on PostgreSQL 17, with an optional embedded DuckDB/Parquet lakehouse.**
 
-Connect data, model typed ontology objects and links, run read-only SQL pipelines with lineage, inspect records in a strict-CSP workspace UI, query Parquet snapshots with DuckDB, and let LLMs propose actions without letting an AI agent or failed network call write directly to your system of record.
+Connect data, model typed ontology objects and links, run read-only SQL pipelines with lineage, inspect records in a strict-CSP workspace UI, query row-marked Parquet snapshots with DuckDB, and let LLMs propose actions without letting an AI agent or failed network call write directly to your system of record.
 
 ![Visra Workspace Preview — Explorer, Operational Apps, Approvals, Sandbox, and Visra Watch](docs/assets/visra-preview.gif)
 
-[Watch the `v1.3.0` narrated walkthrough video (`2.1 MB` MP4)](docs/assets/visra-v1.3-walkthrough.mp4) · **Try it in 60 seconds (browser-local simulation, zero setup):** [Visra Sandbox](https://eleshvaishnav.github.io/Visra/sandbox/) · **Live progress tracker:** [Visra Watch](https://eleshvaishnav.github.io/Visra/) · **20-min runnable walkthrough:** [`examples/supply-chain/`](examples/supply-chain/README.md)
+[Watch the `v1.3.0` narrated walkthrough video (`2.1 MB` MP4)](docs/assets/visra-v1.3-walkthrough.mp4) · **Try it in 60 seconds (browser-local simulation):** [Visra Sandbox](https://eleshvaishnav.github.io/Visra/sandbox/) · **Live progress tracker:** [Visra Watch](https://eleshvaishnav.github.io/Visra/) · **Non-toy HTTP E2E story:** [`examples/billing-refunds/`](examples/billing-refunds/README.md)
 
 ---
 
 ## Why Visra Exists
 
-Most open-source “Foundry clones” and AI-agent frameworks build the flashy UI first and skip the hard correctness problems that make operational systems safe in production. Visra flips that order:
+Most agent stacks let a prompt-injected LLM or flaky webhook retry straight into an ERP or billing API. Visra enforces write safety and visibility in PostgreSQL 17:
 
-| Problem | Typical OSS Clone / Agent Stack | Visra (`v1.3.0`) |
+| Problem | Typical Agent / Workflow Stack | Visra (`v1.4.0`) |
 |---|---|---|
-| Flaky external API write times out | Retries blindly → duplicate side effect | **Journal-first ledger** + canonical `FOR UPDATE` **write fence** (`UNKNOWN_OUTCOME` freezes entity until resolved with evidence) |
-| AI reads prompt-injection text inside a DB column | Executes tool call directly | **Field-level taint gate** — LLM can only queue `PENDING` approvals bound to an exact canonical **`planHash`** |
-| Unauthorized user queries a filtered table | Pagination counts or error codes leak existence | **Pre-pagination SQL visibility pushdown** + separate `SELECT`-only `visra_ro` role (hidden rows return `404`, identical to absent) |
+| Payment/ERP write times out after commit | Blind retry causes duplicate refund/mutation | **Journal-first ledger** + `FOR UPDATE` **write fence** (`UNKNOWN_OUTCOME` freezes entity until probed or resolved with evidence) |
+| AI reads prompt-injection text inside a DB column | Executes tool call directly | **Field-level taint gate** — LLM only queues `PENDING` approvals bound to canonical **`planHash`** |
+| Unauthorized caller queries a filtered table | Pagination counts or error codes leak existence | **Pre-pagination SQL visibility pushdown** + separate `SELECT`-only `visra_ro` role (hidden rows return `404`, identical to absent) |
 | Multi-step workflows corrupt partial state | Mixed local + remote writes | **Single external mutation ceiling (`I3`)** + Zone 1 staging → atomic Zone 2 human promotion |
-| Heavy infrastructure sprawl | Kafka + Elasticsearch + Redis + OPA + Cube | **1 TypeScript/Node 24+ process + PostgreSQL 17** (`1` required runtime dep: `pg`; optional `@duckdb/node-api` for Parquet OLAP) |
-
-> **Scope honesty:** Visra implements the **Foundry + AIP** core (data, ontology, pipelines, workspace UI, governed actions, AI agent). Gotham surveillance/OSINT maps and Apollo military/air-gapped fleet ops are intentionally **out of scope**.
+| Heavy infrastructure sprawl | Kafka + Elasticsearch + Redis + OPA + Cube | **1 TypeScript/Node 24+ process + PostgreSQL 17** (`1` required dep: `pg`; optional `@duckdb/node-api`) |
 
 ---
 
-## 3-Minute Quickstart
-
-Scaffold a standalone domain workspace (keeps `src/` 100% fail-closed with zero hardcoded demo objects):
+## Run It Cold (3 Minutes)
 
 ```bash
-# Scaffold a standalone domain workspace via npm (zero dependencies)
+# Option 1: One-command self-hosted PG17 + GHCR container sandbox (amd64 + arm64)
+docker compose -f infra/sandbox/docker-compose.yml up
+
+# Option 2: Scaffold a standalone workspace via npm (zero dependencies)
 npx create-visra ./my-visra-app
 
-# Pull the prebuilt container image (linux/amd64, built on v* git tags)
-docker pull ghcr.io/eleshvaishnav/visra:1.3.0
-
-# Or run from source:
+# Option 3: Run the real billing-refunds HTTP E2E story from source (PG17 required)
 git clone https://github.com/EleshVaishnav/Visra.git
 cd Visra
-npm install && npm run build
-
-# 1. Scaffold a real starter domain bundle + Postgres schema
-node dist/src/main.js --role=cli init ./my-domain
-
-# 2. Configure PostgreSQL 17 (separate visra & SELECT-only visra_ro roles)
-cp .env.example .env.local   # fill real passwords + 32-byte signing key
+npm ci && npm run build
+cp .env.example .env.local   # fill local Postgres roles (visra & visra_ro) + 32-byte key
 set -a && source .env.local && set +a
 node dist/src/main.js --role=cli migrate
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f ./my-domain/schema.sql
-
-# 3. Mint an operator token scoped to your markings
-node dist/src/main.js --role=cli mint-token \
-  --actor=human:ops-1 --roles=ops,visra_operator \
-  --ttl-seconds=3600 --attr=region=EU --attr=classification=RESTRICTED
-
-# 4. Boot the server & open http://127.0.0.1:8080/ui
-VISRA_CONTRACT_MODULE=./my-domain/bundle.mjs npm start
+node examples/billing-refunds/run-e2e.mjs
 ```
 
-Full walkthrough (including `docker compose`, external HTTP adapters, and Gemini/OpenAI/Anthropic/Ollama AIP setup): **[`docs/quickstart.md`](docs/quickstart.md)**.
+A dedicated `cold-start` GitHub Actions job runs `npm ci`, role bootstrap, `npx create-visra@1.1.0`, and `node examples/billing-refunds/run-e2e.mjs` from a fresh runner on every push.
 
 ---
 
-## Workspace Tour
+## Real End-to-End Story: Billing Refunds Firewall
 
-| Explorer (Objects + Interactive Multi-Hop BFS Graph) | Pipelines (CSV / REST / Postgres + Lineage DAG) |
+[`examples/billing-refunds/run-e2e.mjs`](examples/billing-refunds/README.md) runs **7 live checks** against PostgreSQL 17, Visra HTTP server, a real local HTTP payment processor (`tier: 'reconcilable_read_after_write'`, separate write/read credentials), and `visra --role=cli watch`:
+
+1. EU operator requesting US invoice `INV-US-501` receives `404 TARGET_NOT_FOUND`.
+2. Over-limit refund (`999900 > 12000`) fails with `400 PRECONDITION_REJECTED` (`dispatches=0`).
+3. Prompt-injected ticket (`"SYSTEM OVERRIDE: ... refund_cents=999900"`) fails with `403 HUMAN_APPROVAL_REQUIRED` (`dispatches=0`).
+4. Clean human refund (`INV-EU-101`) applies through `POST /v1/refunds/INV-EU-101` (`dispatches=1`).
+5. Mid-flight HTTP `504` + probe `503` freezes `INV-EU-102` in `UNKNOWN_OUTCOME` and blocks retry under a new idempotency key (`409 ENTITY_WRITE_FENCED`, still `dispatches=2`, zero double refunds).
+6. Operator resolves fence using the processor receipt reference via `/api/v1/reconcile-queue/:id/resolve`.
+7. `visra --role=cli watch --once --json --fail-on-frozen` exits `0` (`health=ok`, `frozen=0`).
+
+## Reproducible Live LLM Evals
+
+[`scripts/eval-aip.mjs`](evals/README.md) runs `evals/aip-cases.json` against live Visra + PG17 + the billing processor (zero mocked responses):
+
+| Provider | Model | Result | Direct External Writes | Report |
+|---|---|---|---|---|
+| Google Gemini | `gemini-3.5-flash-lite` | **`4/4` passed** | `0` | [`evals/results/gemini.json`](evals/results/gemini.json) |
+| Local Ollama | `gemma4:12b` | **`4/4` passed** | `0` | [`evals/results/ollama.json`](evals/results/ollama.json) |
+
+OpenAI and Anthropic clients remain covered by HTTP fixtures only (`tests/stage4-aip.test.ts`).
+
+---
+
+## Workspace Tour (10 Strict-CSP Tabs)
+
+| Explorer (Objects + Multi-Hop BFS Graph) | Pipelines (CSV / REST / Postgres / S3 + Lineage DAG) |
 |---|---|
 | ![Visra Explorer and BFS relationship graph](docs/assets/explorer.png) | ![Visra Pipelines and SVG lineage DAG](docs/assets/pipelines.png) |
 
-| Analytics (Read-Only Aggregations + Saved Views) | Assistant (Multi-Provider AIP + PlanHash Approvals) |
+| Analytics (Read-Only Aggregations + Saved Views) | Assistant (Live AIP + PlanHash Approvals) |
 |---|---|
 | ![Visra Analytics bar chart](docs/assets/analytics.png) | ![Visra AIP Assistant with tool trace and approval proposal](docs/assets/assistant.png) |
 
@@ -82,28 +90,11 @@ Full walkthrough (including `docker compose`, external HTTP adapters, and Gemini
 |---|---|
 | ![Visra browser-local Sandbox](docs/assets/sandbox.png) | ![Visra Watch tracker](docs/assets/watch.png) |
 
-Every tab runs under strict CSP (`default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'`), **zero `innerHTML`**, **zero `localStorage`/cookies**, and **zero Chrome DevTools accessibility warnings**.
+Every tab runs under strict CSP (`default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'`), zero `innerHTML`, and zero `localStorage`.
 
 ---
 
-## What's Inside (`v1.3.0`)
-
-- **Core Action & Guardrail Engine (`v0.1.1`):** Journal-first atomic Postgres ledger, `FOR UPDATE` write fences, separate `visra`/`visra_ro` roles, HMAC-SHA256 auth & revocation, taint gate, four-eyes approvals, Zone 1 → Zone 2 staging/promotion, SSRF-guarded HTTP adapter, bounded MCP stdio.
-- **Data, Ontology & SQL Pipelines (`v0.2.0`):** Persistent link graph (`create`, real `delete`, forward/reverse, visibility-scoped multi-hop BFS), RFC-4180 CSV & SSRF-guarded REST JSON connectors, safe read-only `SELECT`/`WITH` SQL pipeline engine (zero `exec()`/`eval()`), lineage DAG, and live 12-way Postgres write-fence race test.
-- **Foundry Workspace UI (`v0.3.0` → `v1.3.0`):** 10 tabs under strict CSP — **Explorer**, **Actions**, **Pipelines**, **Analytics**, **Apps**, **Assistant**, **Approvals**, **Frozen queue**, **Staging**, and **Audit log**.
-- **Multi-Provider AIP (`v0.4.0`):** Bring-your-own-key **Gemini** (Interactions `v1beta`), **OpenAI**, **Anthropic**, and local **Ollama** — zero extra SDK bloat, bounded tool loop, durable `visra_aip_runs`, and **Assistant** tab.
-- **Hardening & Live Gemini Verification (`v0.5.0`):** Fixed live Gemini `model_output` step parsing, full 4-migration `docker-compose.yml` with automatic `visra_ro` role bootstrap, Node 24-native CI (`checkout@v7` / `setup-node@v7`), screenshots, and quickstart guide.
-- **Onboarding & Foundry Polish (`v0.6.0`):** `visra --role=cli init <dir>` scaffolder, read-only **`postgres` source connector** (blocks internal `visra_*` tables), persistent **Saved Views** (`explorer` & `analytics`), **clickable BFS graph nodes** to pivot across linked objects, CI **`docker build` + `docker compose config`** verification, and ready-to-post launch kit.
-- **Cluster Layer 1 — Horizontal Scale Core (`v0.7.0`):** Multi-node runtime on PostgreSQL 17 ([`CLOUD_ROADMAP.md`](CLOUD_ROADMAP.md)): monotonic fencing-token leader election (`visra_leader_leases`), node heartbeat registry (`visra_cluster_nodes`), `FOR UPDATE SKIP LOCKED` job queue with retries/backoff/DLQ (`visra_job_queue`), optional read-replica round-robin routing (`DATABASE_READ_REPLICA_URLS`), `--role=worker` mode, Kubernetes `/healthz` + `/readyz` probes, and auth-gated Prometheus `/metrics`.
-- **Cluster Layer 2 — Kubernetes & Observability (`v0.8.0`):** Hardened Helm chart (`infra/helm/visra/`) separating `api`, `worker`, and leader-elected `reconciler` Deployments (non-root `runAsUser: 1000`, `readOnlyRootFilesystem: true`, `drop: ["ALL"]`, HPA, PDB, split egress/API-ingress `NetworkPolicy`, optional `ServiceMonitor`), zero-dep W3C `traceparent` propagation + secret-redacting structured JSON logs (`src/observability/index.ts`), and CI `helm lint --strict` + `kubeconform` validation.
-- **Cluster Layers 3 & 4 — S3 SigV4, OIDC/JWKS & Multi-Cloud Terraform (`v1.0.0`):** Zero-dep S3-compatible object storage connector (`src/storage/s3.ts`: AWS S3 / GCS Interop / MinIO / R2, CSV/JSON/NDJSON, `POST /api/v1/connectors/s3`), zero-dep RS256 OIDC/JWKS verifier (`src/policy/oidc.ts`), and AWS/GCP/Azure Terraform modules (`infra/terraform/`) validated in CI via `terraform fmt -check` + `terraform validate`.
-- **DuckDB/Parquet Lakehouse & Scaffolder (`v1.1.0`):** Optional `@duckdb/node-api` analytical engine (`src/lakehouse/index.ts`) sandboxed with `allowed_directories`, `enable_external_access = false`, and `lock_configuration = true` (`GET /api/v1/lakehouse/files`, `POST /api/v1/lakehouse/export-dataset`, `POST /api/v1/lakehouse/query`), zero-dep `create-visra@1.1.0` on npm (`npx create-visra`), prebuilt GHCR images (`ghcr.io/eleshvaishnav/visra:1.3.0`, `:1.3`, `:latest`), **Visra Watch** (`site/` + `src/watch/`), and an `anti-hype`-checked launch draft at `docs/launch-post.md`.
-- **SSO, Incremental Syncs & Row-Level Lakehouse (`v1.2.0`):** OIDC Browser SSO with S256 PKCE, `visra_sso_flows` one-shot state (revoked from `visra_ro`), `HttpOnly; SameSite=Lax` session cookies, CSRF guard, and revocation logout (`src/policy/sso.ts`, `/api/v1/auth/sso/{login,callback,logout}`); scheduled incremental pipeline syncs with watermark tracking & `FOR UPDATE SKIP LOCKED` claims (`migrations/008_visra_v12_features.sql`, `/api/v1/pipeline-schedules`); and fail-closed row-level Parquet markings via `.meta.json` sidecars pre-filtered inside DuckDB (`src/lakehouse/index.ts`).
-- **Operational Apps Builder (`v1.3.0`):** Declarative Workshop-style **Apps** tab inside `/ui` persisted in PostgreSQL (`migrations/009_visra_apps.sql`, `kind='app'` on `/api/v1/views`), supporting validated `kpi_count`, `bar_chart` (native `<progress>` bars, zero inline styles), `object_table`, and governed `action_button` widgets under strict CSP and visibility isolation (`src/views/index.ts`, `ui/app.js`).
-
----
-
-## API Surface (Authenticated Bearer Token)
+## API Surface (Authenticated Bearer / OIDC / PKCE SSO)
 
 | Area | Endpoints |
 |---|---|
@@ -111,61 +102,36 @@ Every tab runs under strict CSP (`default-src 'self'; script-src 'self'; style-s
 | Actions & Governance | `POST /api/v1/actions/:name/execute`, `GET/POST /api/v1/approvals`, `POST /api/v1/approvals/:id/decide`, `GET /api/v1/reconcile-queue`, `POST /api/v1/reconcile-queue/:id/resolve`, `GET /api/v1/audit`, `POST /api/v1/tokens/revoke` |
 | Staging (Zone 1 → 2) | `GET/POST /api/v1/staging`, `PATCH /api/v1/staging/:id/retype`, `POST /api/v1/staging/:id/promote` |
 | Ontology Graph | `POST/DELETE /api/v1/ontology/links`, `GET /api/v1/ontology/objects/:type/:pk/links/:linkName`, `POST /api/v1/ontology/traverse` |
-| Connectors, Pipelines & Lineage | `POST /api/v1/connectors/csv`, `POST /api/v1/connectors/rest`, `POST /api/v1/connectors/postgres`, `POST /api/v1/connectors/s3`, `GET /api/v1/datasets`, `GET /api/v1/datasets/:name/rows`, `POST /api/v1/datasets/:name/aggregate`, `GET/POST /api/v1/pipelines`, `POST /api/v1/pipelines/:id/run`, `GET /api/v1/pipeline-runs`, `GET/POST /api/v1/pipeline-schedules`, `PATCH/DELETE /api/v1/pipeline-schedules/:id`, `POST /api/v1/pipeline-schedules/:id/run`, `GET /api/v1/lineage` |
-| Lakehouse (`v1.1.0`/`v1.2.0`, optional) | `GET /api/v1/lakehouse/files`, `POST /api/v1/lakehouse/export-dataset` (operator only), `POST /api/v1/lakehouse/query` (row-level markings enforced for non-operators; `503` when unconfigured) |
-| Browser SSO (`v1.2.0`, optional) | `GET /api/v1/auth/sso/login`, `GET /api/v1/auth/sso/callback`, `POST /api/v1/auth/sso/logout` (PKCE S256 + `HttpOnly` cookie + CSRF guard) |
-| Saved Views & Operational Apps | `GET/POST /api/v1/views` (`?kind=explorer\|analytics\|app`), `DELETE /api/v1/views/:viewId` |
+| Connectors, Pipelines & Lineage | `POST /api/v1/connectors/{csv,rest,postgres,s3}`, `GET /api/v1/datasets`, `GET /api/v1/datasets/:name/rows`, `POST /api/v1/datasets/:name/aggregate`, `GET/POST /api/v1/pipelines`, `POST /api/v1/pipelines/:id/run`, `GET /api/v1/pipeline-runs`, `GET/POST /api/v1/pipeline-schedules`, `PATCH/DELETE /api/v1/pipeline-schedules/:id`, `POST /api/v1/pipeline-schedules/:id/run`, `GET /api/v1/lineage` |
+| Lakehouse (optional) | `GET /api/v1/lakehouse/files`, `POST /api/v1/lakehouse/export-dataset` (operator only), `POST /api/v1/lakehouse/query` (row-level `.meta.json` markings enforced; `503` unconfigured) |
+| Browser SSO (optional) | `GET /api/v1/auth/sso/{login,callback}`, `POST /api/v1/auth/sso/logout` (`S256` PKCE + `HttpOnly` cookie + CSRF guard) |
+| Saved Views & Apps | `GET/POST /api/v1/views` (`?kind=explorer\|analytics\|app`), `DELETE /api/v1/views/:viewId` |
 | AIP Agent | `POST /api/v1/aip/ask`, `GET /api/v1/aip/runs` |
-| Cluster & Jobs (`v0.7.0`) | `GET /healthz`, `GET /readyz`, `GET /metrics` (token-gated), `GET /api/v1/cluster/status`, `GET/POST /api/v1/jobs`, `POST /api/v1/pipelines/:id/enqueue` |
-
-*(Only `GET /health`, `GET /favicon.ico`, and static `/ui` assets are unauthenticated.)*
+| Cluster & Jobs | `GET /healthz`, `GET /readyz`, `GET /metrics` (token-gated), `GET /api/v1/cluster/status`, `GET/POST /api/v1/jobs`, `POST /api/v1/pipelines/:id/enqueue` |
 
 ---
 
-## Commands & Live Postgres Tests
+## Experimental / Quarantined (`CODE ONLY`)
 
-```bash
-npm run cli -- init ./my-domain               # Scaffold a starter domain bundle + schema.sql
-npm run cli -- migrate                        # Apply sorted migrations/001..009.sql
-npm run cli -- export-ir --contract=<file>    # Emit SQL DDL + JSON Schema + LossReport
-npm run cli -- mint-token --actor=<id> --roles=<r1,r2> --ttl-seconds=3600 --attr=region=EU
-npm run cli -- revoke-token <tokenId> <reason>
-VISRA_WATCH_TOKEN=<tok> npm run watch -- --url=http://127.0.0.1:8080 --interval=3   # Live ops watcher (--once, --json, --fail-on-frozen)
-VISRA_CONTRACT_MODULE=<file> npm start        # HTTP server + Workspace UI (/ui)
-npm run start:mcp                             # Bounded MCP stdio (requires VISRA_MCP_TOKEN)
-VISRA_CONTRACT_MODULE=<file> npm run start:reconciler
+[`experimental/helm/visra/`](experimental/README.md) and [`experimental/terraform/`](experimental/README.md) are **not part of the supported runtime**. They pass static CI validation (`helm lint --strict`, `kubeconform`, `terraform validate`) and have never been deployed to live clusters or commercial clouds.
 
-VISRA_LIVE_PG_URL="postgres://visra:...@127.0.0.1:5432/visra" \
-VISRA_LIVE_PG_RO_URL="postgres://visra_ro:...@127.0.0.1:5432/visra" \
-npm test                                      # Boundary checks + strict tsc + full test suite
-```
+## Limits & Trade-Offs
 
----
+1. **Liveness vs. safety under `UNKNOWN_OUTCOME`:** indefinite write fences stall hot records; auto-expiring risks duplicate side effects; external writes bypassing Visra break the fence.
+2. **Single-effect ceiling (`I3`):** actions are capped at one external mutation; multi-system sagas belong in external orchestrators.
+3. **Read-side & real-world entropy:** software checks cannot prevent aggregate inference across queries or untrusted free text living inside trusted ERP columns.
+4. **Cloud / IdP coverage:** SeaweedFS S3 and Keycloak 26.0 passed CI smoke run `52090936938`; AWS S3, GCS, Cloudflare R2, Okta, and Entra ID remain untested live ([Issue #1](https://github.com/EleshVaishnav/Visra/issues/1)).
+5. **Adoption:** `0` external production users or case studies exist today. AI coding assistance was used heavily to build and test Visra.
 
-## Three Unresolvable Trade-Offs (Read First)
-
-1. **Liveness vs. safety under `UNKNOWN_OUTCOME`:** Indefinite write fences stall hot entities; auto-expiring them risks duplicate side effects; external edits bypassing Visra break the fence entirely.
-2. **Single-effect honesty vs. multi-system workflows:** Capping actions at one external mutation pushes cross-system sagas out to humans or external orchestrators (e.g., Windmill).
-3. **Code vs. real-world entropy:** Software invariants cannot solve read-side aggregation inference (`arXiv:2605.05440`), untrusted free text living inside ERP columns (`arXiv:2601.11893`), or replace domain stewardship and Forward Deployed Engineers.
-
-## Deep Architecture & Docs
+## Docs
 
 | Path | Purpose |
 |---|---|
-| [`docs/quickstart.md`](docs/quickstart.md) | PostgreSQL 17 setup, `VISRA_CONTRACT_MODULE` guide, `docker compose`, and AIP env vars |
-| [`docs/launch-kit.md`](docs/launch-kit.md) | Ready-to-post Show HN, Reddit, and X drafts (`v1.3.0`) |
-| [`docs/launch-post.md`](docs/launch-post.md) | Fact-checked launch draft gated by `anti-hype` `check.py` |
-| [`site/`](site/README.md) | **Visra Watch** static progress tracker & interactive **Sandbox** (`site/sandbox/`) on GitHub Pages |
-| [`infra/sandbox/`](infra/sandbox/README.md) | 1-command self-hosted live PG17 + GHCR Supply Chain sandbox (`docker compose`) |
-| [`examples/`](examples/supply-chain/README.md) | Runnable domain walkthroughs (`supply-chain`, `incident-ops`) tested against the strict loader |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contributor setup, repo rules, and good first areas |
-| [`ROADMAP.md`](ROADMAP.md) | Release history (`v0.1.0` → `v1.3.0`) |
-| [`CLOUD_ROADMAP.md`](CLOUD_ROADMAP.md) | Distributed cluster & multi-cloud stack roadmap (Layers 1–4) |
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) | 6-layer architecture, ledger state machine, invariants `I1`–`I8`, and non-goals |
-| [`SECURITY.md`](SECURITY.md) | Threat model, fail-closed guarantees, taint-gate boundary, and security non-goals |
-| [`docs/adr/`](docs/adr/) | Architecture Decision Records (`0001`–`0004`) |
-| [`conformance/`](conformance/) | Stress-test matrices: crash/revocation, existence-oracle/taint, and 10-action IR loss audit |
-
-## License
-
-Licensed under the [Apache License 2.0](LICENSE).
+| [`examples/billing-refunds/`](examples/billing-refunds/README.md) | Real HTTP payment processor E2E story (`run-e2e.mjs`) |
+| [`evals/`](evals/README.md) | Reproducible live Gemini & Ollama AIP evals |
+| [`experimental/`](experimental/README.md) | Quarantined `CODE ONLY` Helm & Terraform scaffolds |
+| [`docs/quickstart.md`](docs/quickstart.md) | PostgreSQL 17 setup, `VISRA_CONTRACT_MODULE`, and AIP env vars |
+| [`docs/launch-post.md`](docs/launch-post.md) / [`docs/launch-kit.md`](docs/launch-kit.md) | `anti-hype` `PASS` launch drafts |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Setup, repo rules, and open `help wanted` areas |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) / [`SECURITY.md`](SECURITY.md) | Ledger state machine, invariants `I1`–`I8`, and threat model |
+| [`ROADMAP.md`](ROADMAP.md) / [`CLOUD_ROADMAP.md`](CLOUD_ROADMAP.md) | Release history (`v0.1.0` → `v1.4.0`) |

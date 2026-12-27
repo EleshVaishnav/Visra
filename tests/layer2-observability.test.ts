@@ -116,9 +116,9 @@ test('HTTP handler propagates W3C traceparent response header and emits structur
 });
 
 test('Helm chart values enforce non-root hardened SecurityContext and zero default secrets', async () => {
-  const values = await fs.readFile(path.resolve(process.cwd(), 'infra/helm/visra/values.yaml'), 'utf8');
-  const chart = await fs.readFile(path.resolve(process.cwd(), 'infra/helm/visra/Chart.yaml'), 'utf8');
-  assert.match(chart, /version:\s*1\.3\.0/);
+  const values = await fs.readFile(path.resolve(process.cwd(), 'experimental/helm/visra/values.yaml'), 'utf8');
+  const chart = await fs.readFile(path.resolve(process.cwd(), 'experimental/helm/visra/Chart.yaml'), 'utf8');
+  assert.match(chart, /version:\s*1\.4\.0/);
   assert.match(values, /runAsNonRoot:\s*true/);
   assert.match(values, /readOnlyRootFilesystem:\s*true/);
   assert.match(values, /allowPrivilegeEscalation:\s*false/);

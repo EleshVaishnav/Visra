@@ -40,6 +40,7 @@ export type AipProviderKind = 'gemini' | 'openai' | 'anthropic' | 'ollama';
 export const MAX_AGENT_STEPS = 5;
 export const MAX_TOOL_ROWS = 25;
 export const DEFAULT_AIP_TIMEOUT_MS = 25_000;
+export const DEFAULT_OLLAMA_TIMEOUT_MS = 90_000;
 
 export const DEFAULT_MODELS: Readonly<Record<AipProviderKind, string>> = {
   gemini: 'gemini-3.8-flash',
@@ -195,7 +196,7 @@ export function resolveAipConfigFromEnv(
     model,
     baseUrl: urlCheck.value,
     ...(apiKey ? { apiKey } : {}),
-    timeoutMs: DEFAULT_AIP_TIMEOUT_MS,
+    timeoutMs: provider === 'ollama' ? DEFAULT_OLLAMA_TIMEOUT_MS : DEFAULT_AIP_TIMEOUT_MS,
   });
 }
 
@@ -633,7 +634,28 @@ export class VisraAipEngine {
       const def = this.deps.objectTypes.get(typeName);
       if (!def) return { ok: false, summary: `Unknown objectType "${typeName}"`, result: { error: 'TARGET_NOT_FOUND' } };
       const limit = Math.max(1, Math.min(MAX_TOOL_ROWS, Number(call.args['limit'] ?? 15) || 15));
-      const filters = Array.isArray(call.args['filters']) ? (call.args['filters'] as FieldFilter[]) : [];
+      const rawFilters = Array.isArray(call.args['filters']) ? (call.args['filters'] as Record<string, unknown>[]) : [];
+      const opAlias: Readonly<Record<string, FieldFilter['op']>> = {
+        '=': 'eq',
+        '==': 'eq',
+        '!=': 'neq',
+        '<>': 'neq',
+        '>': 'gt',
+        '>=': 'gte',
+        '<': 'lt',
+        '<=': 'lte',
+      };
+      const filters: FieldFilter[] = rawFilters
+        .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === 'object'))
+        .map((f): FieldFilter => {
+          const rawOp = typeof f['op'] === 'string' ? f['op'].trim() : 'eq';
+          const base: FieldFilter = {
+            field: typeof f['field'] === 'string' ? f['field'].trim() : '',
+            op: (opAlias[rawOp] ?? rawOp) as FieldFilter['op'],
+          };
+          const val = f['value'];
+          return val !== undefined ? { ...base, value: val as NonNullable<FieldFilter['value']> } : base;
+        });
       const built = buildBoundedSelectSql(def, this.deps.policies.getPolicy(typeName, token), token, {
         filters,
         limit,

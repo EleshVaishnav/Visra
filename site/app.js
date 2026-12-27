@@ -116,7 +116,7 @@
     const quick = document.getElementById('quick-grid');
     clear(quick);
     const tiles = [
-      { label: 'Foundry + AIP Core', badge: 'Track A', cls: 'badge-tested', val: `${core.pct.toFixed(1)}%`, note: `${core.counts.TESTED} tested, ${core.counts.MOCKED} mocked, ${core.counts.PLANNED} planned` },
+      { label: 'Ontology & Action Core', badge: 'Track A', cls: 'badge-tested', val: `${core.pct.toFixed(1)}%`, note: `${core.counts.TESTED} tested, ${core.counts.MOCKED} mocked, ${core.counts.PLANNED} planned` },
       { label: 'Cluster & Adoption', badge: 'Track B', cls: 'badge-code', val: `${cloud.pct.toFixed(1)}%`, note: `${cloud.counts.TESTED} tested, ${cloud.counts.CODE_ONLY} code-only, ${cloud.counts.PLANNED} planned` },
       { label: 'Live Verified', badge: 'TESTED', cls: 'badge-tested', val: `${overall.counts.TESTED}/${overall.total}`, note: 'PostgreSQL 17, DuckDB v2.0.1, local HTTP & CI' },
       { label: 'External Gaps', badge: 'HONEST', cls: 'badge-mocked', val: `${overall.counts.MOCKED + overall.counts.CODE_ONLY + overall.counts.PLANNED}`, note: 'Mocked, lint-only, or not built/published yet' },
