@@ -4,6 +4,8 @@
 
 Connect data, model typed ontology objects and links, run read-only SQL pipelines with lineage, inspect records in a strict-CSP workspace UI, query Parquet snapshots with DuckDB, and let LLMs propose actions without letting an AI agent or failed network call write directly to your system of record.
 
+**Try it in 60 seconds (browser-local simulation, zero setup):** [Visra Sandbox](https://eleshvaishnav.github.io/Visra/sandbox/) · **Live progress tracker:** [Visra Watch](https://eleshvaishnav.github.io/Visra/) · **20-min runnable walkthrough:** [`examples/supply-chain/`](examples/supply-chain/README.md)
+
 ![Visra Workspace Preview — Explorer, Pipelines, Analytics, and AIP Assistant](docs/assets/visra-preview.gif)
 
 ---
@@ -144,7 +146,9 @@ npm test                                      # Boundary checks + strict tsc + f
 | [`docs/quickstart.md`](docs/quickstart.md) | PostgreSQL 17 setup, `VISRA_CONTRACT_MODULE` guide, `docker compose`, and AIP env vars |
 | [`docs/launch-kit.md`](docs/launch-kit.md) | Earlier Show HN, Reddit, and X draft kit |
 | [`docs/launch-post.md`](docs/launch-post.md) | Fact-checked launch draft gated by `anti-hype` `check.py` |
-| [`site/`](site/README.md) | **Visra Watch** static progress tracker & local log analyzer (GitHub Pages source) |
+| [`site/`](site/README.md) | **Visra Watch** static progress tracker & interactive **Sandbox** (`site/sandbox/`) on GitHub Pages |
+| [`examples/`](examples/supply-chain/README.md) | Runnable domain walkthroughs (`supply-chain`, `incident-ops`) tested against the strict loader |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contributor setup, repo rules, and good first areas |
 | [`ROADMAP.md`](ROADMAP.md) | Release history (`v0.1.0` → `v1.2.0`) |
 | [`CLOUD_ROADMAP.md`](CLOUD_ROADMAP.md) | Distributed cluster & multi-cloud stack roadmap (Layers 1–4) |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | 6-layer architecture, ledger state machine, invariants `I1`–`I8`, and non-goals |

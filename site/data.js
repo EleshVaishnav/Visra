@@ -3,7 +3,7 @@ window.VISRA_WATCH_DATA = {
   repoUrl: 'https://github.com/EleshVaishnav/Visra',
   updatedDate: '2026-12-27',
   latestTag: 'v1.2.0',
-  testSummary: '55/55 tests',
+  testSummary: '57/57 tests',
   stats: {
     tags: 12,
     migrations: 8,
@@ -66,7 +66,7 @@ window.VISRA_WATCH_DATA = {
     { id: 'npm-pub', name: 'Publish create-visra to public npm registry', track: 'cloud', status: 'TESTED', proof: 'packages/create-visra/package.json', note: 'Live at npmjs.com/package/create-visra (1.1.0); verified end-to-end via npx create-visra@1.1.0 and loadDomainBundleFromPath().' },
     { id: 'ghcr', name: 'Prebuilt GHCR container images on git tags', track: 'cloud', status: 'TESTED', proof: '.github/workflows/release-image.yml', note: 'Live linux/amd64 images ghcr.io/eleshvaishnav/visra:1.2.0 (:1.2, :latest) and :1.1.0 pushed and CLI smoke-tested in GitHub Actions.' },
     { id: 'live-cloud', name: 'Live cloud validation (EKS/GKE/AKS, AWS S3/R2, Okta/Entra)', track: 'cloud', status: 'PLANNED', proof: 'CLOUD_ROADMAP.md', note: 'SeaweedFS & Keycloak 26 ran live in CI; no real AWS/GCP/Azure, R2, Okta, or Entra accounts tested yet.' },
-    { id: 'demo-inst', name: 'Public hosted demo & 20-minute real-domain examples', track: 'cloud', status: 'PLANNED', proof: 'README.md', note: 'No live public sandbox instance yet.' },
+    { id: 'demo-inst', name: 'Interactive sandbox & 20-minute domain walkthroughs', track: 'cloud', status: 'TESTED', proof: 'site/sandbox/index.html', note: 'Browser-local Supply Chain sandbox on GitHub Pages (zero backend) + 2 loader-verified PG17 examples (supply-chain, incident-ops). Still no hosted live PG17 server instance.' },
     { id: 'community', name: 'External production users, case studies & contributors', track: 'cloud', status: 'PLANNED', proof: 'docs/launch-post.md', note: 'Zero external production users or case studies reported today.' },
     { id: 'visra-watch-site', name: 'Visra Watch public tracker & local log analyzer (site/)', track: 'cloud', status: 'TESTED', proof: 'site/index.html', note: 'Zero-build strict-CSP static dashboard verified in Chrome (0 JS errors, 0 CSP violations) with GitHub Pages workflow.' },
     { id: 'video-v11', name: 'Updated walkthrough video for v1.1.0 + docs polish', track: 'cloud', status: 'PLANNED', proof: 'ROADMAP.md', note: 'Existing local explainer recordings predate v0.7.0-v1.1.0.' },
@@ -81,7 +81,7 @@ window.VISRA_WATCH_DATA = {
     'External writes bypassing Visra break the write fence; Visra cannot stop duplicate effects if another system writes directly.',
     'Software guardrails cannot prevent inference across aggregate queries or untrusted text stored inside trusted ERP columns.',
     'Helm, Terraform, AWS S3/GCS/R2, Okta/Entra, OpenAI, Anthropic, and Ollama have not been run live against external clouds/providers (SeaweedFS S3 & Keycloak 26 ran live in CI run 52090936938).',
-    'No external production users, case studies, or public demo instance exist today.',
+    'No external production users, case studies, or hosted multi-tenant PostgreSQL server exist today (the GitHub Pages Sandbox is a client-side simulation).',
   ],
   aiDisclosure: 'AI coding assistance was used heavily to design, write, refactor, and test Visra and this tracker. Every status badge above distinguishes TESTED vs MOCKED vs CODE ONLY vs PLANNED.',
   doneSummary: [
@@ -90,12 +90,13 @@ window.VISRA_WATCH_DATA = {
     'Full strict-CSP workspace UI (8 tabs + Assistant) with zero innerHTML and zero localStorage.',
     'Optional embedded DuckDB/Parquet lakehouse sandboxed via allowed_directories and lock_configuration=true.',
     'Cluster Layer 1 (leader leases, SKIP LOCKED queue, replicas, /metrics), W3C traceparent logs, prebuilt GHCR images (linux/amd64), CI-validated Helm and Terraform.',
+    'Interactive browser-local Sandbox (site/sandbox/), 2 runnable domain walkthroughs (examples/supply-chain, examples/incident-ops), and CONTRIBUTING.md.',
     'OIDC browser SSO (S256 PKCE + HttpOnly cookies + CSRF guard), scheduled incremental watermark pipeline syncs, and row-level DuckDB/Parquet markings (v1.2.0).',
     'Published create-visra@1.1.0 on npm, prebuilt GHCR images (linux/amd64), local Visra Watch CLI, Visra Watch Pages site, and anti-hype verified launch post draft.',
   ],
   goalSummary: [
     'Run live end-to-end validation against real AWS/GCP/Azure, S3/R2 buckets, and Okta/Entra.',
-    'Ship a hosted sandbox demo and realistic domain walkthroughs that attract external users and contributors.',
+    'Add a hosted live PostgreSQL sandbox if community demand warrants server hosting.',
     'Evolve Explorer/Analytics into richer operational app-building workflows.',
   ],
   setupProfiles: [

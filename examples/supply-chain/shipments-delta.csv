@@ -1,0 +1,4 @@
+seq,shipment_id,hub,status,region,classification
+001,SHP-101,FRA,in_transit,EU,RESTRICTED
+002,SHP-104,AMS,delayed,EU,RESTRICTED
+003,SHP-201,LAX,in_transit,US,RESTRICTED

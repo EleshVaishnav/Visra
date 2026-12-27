@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Visra Sandbox — Interactive Action Firewall Demo</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9.5' fill='%230b0e14' stroke='%2338bdf8' stroke-width='2.5'/%3E%3Ccircle cx='12' cy='12' r='3' fill='%2338bdf8'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="./sandbox.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="../">
+        <svg class="brand-mark" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2" opacity="0.28"/>
+          <path d="M12 2.5 A9.5 9.5 0 0 1 21.5 12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="12" cy="12" r="3" fill="currentColor"/>
+        </svg>
+        <span class="brand-text">Visra Sandbox</span>
+      </a>
+      <nav class="nav" aria-label="Sandbox navigation">
+        <a class="nav-btn" href="../">Tracker</a>
+        <a class="nav-btn is-active" href="./">Sandbox</a>
+        <a class="nav-btn" href="https://github.com/EleshVaishnav/Visra/tree/main/examples/supply-chain" target="_blank" rel="noopener noreferrer">Run on PG17</a>
+      </nav>
+      <div class="topbar-meta">
+        <span class="badge badge-mocked">Browser simulation</span>
+        <button class="icon-btn" id="theme-toggle" type="button">Light</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <div class="page-head">
+      <div class="status-row">
+        <span class="badge badge-info">Supply Chain Recovery Domain</span>
+        <span class="badge badge-tested">Zero backend · Zero uploads</span>
+      </div>
+      <h1>Try Visra's guardrails in 60 seconds.</h1>
+      <p class="muted">
+        Local browser simulation mirroring <code>examples/supply-chain/bundle.mjs</code>. Switch roles, inspect tainted free-text fields, trigger an <code>UNKNOWN_OUTCOME</code> write fence, and approve a canonical SHA-256 <code>planHash</code>. No live PostgreSQL server is connected to this page.
+      </p>
+    </div>
+
+    <section class="panel" aria-label="Principal switcher">
+      <div class="sb-toolbar">
+        <div>
+          <strong>Active principal</strong>
+          <div class="muted" id="principal-meta"></div>
+        </div>
+        <div class="pill-group" id="role-switcher" role="group" aria-label="Switch active role"></div>
+        <button class="btn btn-secondary" type="button" id="reset-btn">Reset sandbox</button>
+      </div>
+    </section>
+
+    <div class="sb-grid">
+      <section class="panel" aria-label="Ontology graph and object table">
+        <div class="section-head">
+          <h2>Visible objects &amp; links</h2>
+          <span class="muted" id="visible-count"></span>
+        </div>
+        <div class="sb-graph-wrap">
+          <svg id="ontology-svg" class="sb-svg" viewBox="0 0 640 240" role="img" aria-label="Interactive shipment and port ontology graph"></svg>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table sb-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Route</th>
+                <th>Status</th>
+                <th>Fence</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="shipments-tbody"></tbody>
+          </table>
+        </div>
+        <div class="sb-lookup">
+          <button class="btn btn-secondary" type="button" id="direct-lookup-btn">Test direct lookup: GET /objects/Shipment/SHP-201</button>
+          <span class="mono muted" id="direct-lookup-result"></span>
+        </div>
+      </section>
+
+      <aside class="panel" aria-label="Inspector and action firewall">
+        <div class="section-head">
+          <h2 id="inspector-title">Select an object</h2>
+          <span class="badge badge-info" id="inspector-badge">Inspector</span>
+        </div>
+        <div id="inspector-body"></div>
+
+        <hr class="sb-divider">
+
+        <h3>Action firewall: <code>holdShipment</code></h3>
+        <label class="sb-label" for="hold-reason">Reason</label>
+        <input class="search-input sb-input" id="hold-reason" type="text" value="customs_review">
+        <label class="sb-check">
+          <input type="checkbox" id="simulate-timeout">
+          <span>Simulate external API timeout (moves record to <code>UNKNOWN_OUTCOME</code>)</span>
+        </label>
+        <div class="setup-actions sb-actions">
+          <button class="btn btn-primary" type="button" id="exec-action-btn">Execute holdShipment</button>
+          <button class="btn btn-secondary" type="button" id="retry-action-btn">Try concurrent write</button>
+          <button class="btn btn-secondary" type="button" id="resolve-btn">Resolve fence</button>
+        </div>
+        <div class="sb-outcome" id="action-outcome" role="status" aria-live="polite"></div>
+
+        <div id="approval-box" class="sb-approval" hidden>
+          <strong>Pending human approval queue</strong>
+          <p class="muted" id="approval-detail"></p>
+          <div class="mono sb-hash" id="approval-hash"></div>
+          <button class="btn btn-primary" type="button" id="approve-btn">Approve planHash as human</button>
+        </div>
+      </aside>
+    </div>
+
+    <section class="panel" aria-label="Action ledger and audit trail">
+      <div class="section-head">
+        <h2>Audit ledger</h2>
+        <span class="muted" id="audit-count"></span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Actor</th>
+              <th>Event</th>
+              <th>State</th>
+              <th>Detail</th>
+            </tr>
+          </thead>
+          <tbody id="audit-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Run this for real">
+      <div class="section-head">
+        <h2>Run this exact domain against real PostgreSQL 17</h2>
+      </div>
+      <pre class="code-box">npx create-visra ./my-supply-chain
+git clone https://github.com/EleshVaishnav/Visra.git &amp;&amp; cd Visra
+npm install &amp;&amp; npm run build
+node dist/src/main.js --role=cli migrate
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f examples/supply-chain/schema.sql
+VISRA_CONTRACT_MODULE=./examples/supply-chain/bundle.mjs npm start</pre>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Visra Sandbox · Client-side simulation of <a href="https://github.com/EleshVaishnav/Visra/tree/main/examples/supply-chain" target="_blank" rel="noopener noreferrer">examples/supply-chain</a></span>
+      <span class="muted">Strict CSP · Zero innerHTML · Zero localStorage</span>
+    </div>
+  </footer>
+
+  <script src="./sandbox.js"></script>
+</body>
+</html>
