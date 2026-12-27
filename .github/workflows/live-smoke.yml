@@ -60,18 +60,19 @@ jobs:
             -p 127.0.0.1:9333:9333 \
             -v /tmp/seaweed-cfg/s3.json:/etc/seaweedfs/s3.json:ro \
             chrislusf/seaweedfs:latest \
-            server -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -filer -dir=/data -ip=127.0.0.1
+            server -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -filer -dir=/data -ip.bind=0.0.0.0
 
           for i in $(seq 1 45); do
-            CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8333/ || echo "000")
-            if [ "$CODE" != "000" ]; then
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8333/ || true)
+            if [ -n "$CODE" ] && [ "$CODE" != "000" ] && [ "$CODE" != "000000" ]; then
               echo "SeaweedFS S3 ready after ${i}s (unauthenticated / -> HTTP ${CODE})"
               break
             fi
             sleep 1
           done
-          CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8333/ || echo "000")
-          test "$CODE" != "000"
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8333/ || true)
+          echo "Final SeaweedFS probe HTTP ${CODE}"
+          test "$CODE" != "000" && test -n "$CODE"
 
           # Create bucket & upload orders.ndjson using pure Node AWS SigV4 (tests real SigV4 auth on write too).
           S3_AK="$S3_AK" S3_SK="$S3_SK" node --input-type=module <<'EOF'
