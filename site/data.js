@@ -66,7 +66,7 @@ window.VISRA_WATCH_DATA = {
     { id: 'npm-pub', name: 'Publish create-visra to public npm registry', track: 'cloud', status: 'TESTED', proof: 'packages/create-visra/package.json', note: 'Live at npmjs.com/package/create-visra (1.1.0); verified end-to-end via npx create-visra@1.1.0 and loadDomainBundleFromPath().' },
     { id: 'ghcr', name: 'Prebuilt GHCR container images on git tags', track: 'cloud', status: 'TESTED', proof: '.github/workflows/release-image.yml', note: 'Live linux/amd64 images ghcr.io/eleshvaishnav/visra:1.3.0 (:1.3, :latest), :1.2.0, and :1.1.0 pushed and CLI smoke-tested in GitHub Actions.' },
     { id: 'live-cloud', name: 'Live cloud validation (EKS/GKE/AKS, AWS S3/R2, Okta/Entra)', track: 'cloud', status: 'PLANNED', proof: 'CLOUD_ROADMAP.md', note: 'SeaweedFS & Keycloak 26 ran live in CI; no real AWS/GCP/Azure, R2, Okta, or Entra accounts tested yet.' },
-    { id: 'demo-inst', name: 'Interactive sandbox & 20-minute domain walkthroughs', track: 'cloud', status: 'TESTED', proof: 'site/sandbox/index.html', note: 'Browser-local Supply Chain sandbox on GitHub Pages (zero backend) + 2 loader-verified PG17 examples (supply-chain, incident-ops). Still no hosted live PG17 server instance.' },
+    { id: 'demo-inst', name: 'Interactive sandbox & 20-minute domain walkthroughs', track: 'cloud', status: 'TESTED', proof: 'site/sandbox/index.html', note: 'Browser-local Supply Chain sandbox on GitHub Pages (zero backend) + 2 loader-verified PG17 examples (supply-chain, incident-ops). Live PG17 runs self-hosted via infra/sandbox/docker-compose.yml.' },
     { id: 'community', name: 'External production users, case studies & contributors', track: 'cloud', status: 'PLANNED', proof: 'docs/launch-post.md', note: 'Zero external production users or case studies reported today.' },
     { id: 'visra-watch-site', name: 'Visra Watch public tracker & local log analyzer (site/)', track: 'cloud', status: 'TESTED', proof: 'site/index.html', note: 'Zero-build strict-CSP static dashboard verified in Chrome (0 JS errors, 0 CSP violations) with GitHub Pages workflow.' },
     { id: 'video-v11', name: 'Updated walkthrough video for v1.1.0 + docs polish', track: 'cloud', status: 'PLANNED', proof: 'ROADMAP.md', note: 'Existing local explainer recordings predate v0.7.0-v1.1.0.' },
@@ -75,13 +75,14 @@ window.VISRA_WATCH_DATA = {
     'Gotham-style surveillance or OSINT mapping workflows.',
     'Apollo-style military or air-gapped fleet deployment.',
     'Multi-system distributed write sagas (invariant I3 caps actions at one external mutation).',
+    'Vendor-hosted free live PostgreSQL server (self-hosted only via infra/sandbox/, create-visra, GHCR, Helm, or Terraform; hosted tenancy applies only if operated as managed SaaS).',
   ],
   limits: [
     'Parquet files without a row-level .meta.json marking manifest remain operator-only (403 for non-operators).',
     'External writes bypassing Visra break the write fence; Visra cannot stop duplicate effects if another system writes directly.',
     'Software guardrails cannot prevent inference across aggregate queries or untrusted text stored inside trusted ERP columns.',
     'Helm, Terraform, AWS S3/GCS/R2, Okta/Entra, OpenAI, Anthropic, and Ollama have not been run live against external clouds/providers (SeaweedFS S3 & Keycloak 26 ran live in CI run 52090936938).',
-    'No external production users, case studies, or hosted multi-tenant PostgreSQL server exist today (the GitHub Pages Sandbox is a client-side simulation).',
+    'No external production users or case studies exist today. The GitHub Pages Sandbox is a client-side simulation; live PostgreSQL 17 is self-hosted by design (infra/sandbox/).',
   ],
   aiDisclosure: 'AI coding assistance was used heavily to design, write, refactor, and test Visra and this tracker. Every status badge above distinguishes TESTED vs MOCKED vs CODE ONLY vs PLANNED.',
   doneSummary: [
@@ -97,7 +98,6 @@ window.VISRA_WATCH_DATA = {
   ],
   goalSummary: [
     'Run live end-to-end validation against real AWS/GCP/Azure, S3/R2 buckets, and Okta/Entra.',
-    'Add a hosted live PostgreSQL sandbox if community demand warrants server hosting.',
   ],
   setupProfiles: [
     {

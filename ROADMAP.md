@@ -20,5 +20,6 @@
 
 ## Post-`v1.3.0` Candidates (Driven by Real User Feedback)
 - Live cloud validation against real AWS/GCP/Azure, S3/R2 buckets, and Okta/Entra
-- Hosted live PostgreSQL sandbox (if community demand warrants server hosting)
 - Multi-arch `linux/arm64` GHCR container images
+
+> **Hosting model:** Visra is Apache-2.0 self-hosted software. The GitHub Pages Sandbox runs client-side in the browser; live PostgreSQL 17 runs on user-owned infrastructure via [`infra/sandbox/`](infra/sandbox/), `npx create-visra`, GHCR images, Helm, or Terraform.
