@@ -178,9 +178,12 @@ jobs:
             users: [
               {
                 username: 'smoke-ops',
+                firstName: 'Smoke',
+                lastName: 'Ops',
                 enabled: true,
                 email: 'smoke-ops@example.invalid',
                 emailVerified: true,
+                requiredActions: [],
                 credentials: [{ type: 'password', value: process.env.KC_USER_PASS, temporary: false }],
                 realmRoles: ['visra_operator'],
                 attributes: {
@@ -210,13 +213,27 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8080/realms/visra-smoke/.well-known/openid-configuration >/dev/null
 
-          TOKEN=$(curl -fsS -X POST http://127.0.0.1:8080/realms/visra-smoke/protocol/openid-connect/token \
-            -H 'Content-Type: application/x-www-form-urlencoded' \
-            --data-urlencode 'grant_type=password' \
-            --data-urlencode 'client_id=visra-cli' \
-            --data-urlencode 'username=smoke-ops' \
-            --data-urlencode "password=$KC_USER_PASS" \
-            | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); if (!d.access_token) process.exit(1); console.log(d.access_token);")
+          KC_USER_PASS="$KC_USER_PASS" TOKEN=$(node --input-type=module <<'EOF'
+          const body = new URLSearchParams({
+            grant_type: 'password',
+            client_id: 'visra-cli',
+            scope: 'openid',
+            username: 'smoke-ops',
+            password: process.env.KC_USER_PASS,
+          });
+          const res = await fetch('http://127.0.0.1:8080/realms/visra-smoke/protocol/openid-connect/token', {
+            method: 'POST',
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            body,
+          });
+          const json = await res.json();
+          if (!res.ok || !json.access_token) {
+            console.error(`Keycloak token HTTP ${res.status}:`, JSON.stringify({ error: json.error, error_description: json.error_description }));
+            process.exit(1);
+          }
+          console.log(json.access_token);
+          EOF
+          )
           echo "::add-mask::$TOKEN"
           echo "VISRA_SMOKE_OIDC_TOKEN=$TOKEN" >> "$GITHUB_ENV"
 
