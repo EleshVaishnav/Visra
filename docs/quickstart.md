@@ -38,17 +38,17 @@ GRANT USAGE ON SCHEMA public TO visra_ro;
 ALTER DEFAULT PRIVILEGES FOR ROLE visra IN SCHEMA public GRANT SELECT ON TABLES TO visra_ro;
 ```
 
-Apply all core migrations (`001`–`005`), lock down existing table privileges, and apply your domain table SQL:
+Apply all core migrations (`001`–`009`), lock down existing table privileges (keeping `visra_sso_flows` revoked from `visra_ro`), and apply your domain table SQL:
 
 ```bash
 set -a && source .env.local && set +a
 node dist/src/main.js --role=cli migrate
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
-  -c "GRANT SELECT ON ALL TABLES IN SCHEMA public TO visra_ro; REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA public FROM visra_ro;"
+  -c "GRANT SELECT ON ALL TABLES IN SCHEMA public TO visra_ro; REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA public FROM visra_ro; REVOKE SELECT ON TABLE visra_sso_flows FROM visra_ro;"
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f ./my-domain/schema.sql
 ```
 
-*(Or run `docker compose -f infra/compose/docker-compose.yml up --build` — it runs migrations `001`–`005` and executes `init-ro-role.sh` automatically on first boot.)*
+*(Or run `docker compose -f infra/sandbox/docker-compose.yml up` for the prebuilt `ghcr.io/eleshvaishnav/visra:1.3.0` Supply Chain sandbox, or `docker compose -f infra/compose/docker-compose.yml up --build` — both run migrations `001`–`009` and `099_init_ro_role.sh` automatically on first boot.)*
 
 ## 2. Connecting External Systems (`adapters`)
 
@@ -89,7 +89,9 @@ node dist/src/main.js --role=cli mint-token \
 VISRA_CONTRACT_MODULE=./my-domain/bundle.mjs npm start
 ```
 
-Open `http://127.0.0.1:8080/ui`, paste the signed token (held strictly in tab memory — never `localStorage` or cookies), and explore **Explorer** (clickable multi-hop graph + Saved views), **Actions**, **Pipelines** (CSV, SSRF-guarded REST JSON, and read-only Postgres table snapshots), **Analytics** (with Saved views), **Assistant**, **Approvals**, **Frozen queue**, **Staging**, and **Audit log**.
+Open `http://127.0.0.1:8080/ui`, paste the signed token (held strictly in tab memory — never `localStorage` or cookies), and explore all 10 tabs: **Explorer** (clickable multi-hop graph + Saved views), **Actions**, **Pipelines** (CSV, SSRF-guarded REST JSON, read-only Postgres, and S3 SigV4 snapshots + schedules), **Analytics** (with Saved views), **Apps** (declarative operational dashboards), **Assistant**, **Approvals**, **Frozen queue**, **Staging**, and **Audit log**.
+
+*(Optional extras: set `VISRA_LAKEHOUSE_DIR` for embedded DuckDB/Parquet analytics, or configure `VISRA_OIDC_*` for RS256 OIDC/JWKS + browser SSO with PKCE `S256`.)*
 
 ## 4. Enable Stage 4 AIP (Optional)
 

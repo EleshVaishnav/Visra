@@ -42,7 +42,7 @@ window.VISRA_WATCH_DATA = {
     { id: 'graph', name: 'Ontology link graph & bounded visibility-scoped BFS', track: 'core', status: 'TESTED', proof: 'src/ontology/graph.ts', note: 'Persistent createLink, real deleteLink, forward/reverse hops, and bounded multi-hop traversal.' },
     { id: 'connectors', name: 'CSV, SSRF-guarded REST JSON & Postgres connectors', track: 'core', status: 'TESTED', proof: 'src/pipelines/index.ts', note: 'RFC-4180 CSV, origin-allowlisted REST JSON, and read-only Postgres snapshot blocking visra_* tables.' },
     { id: 'pipelines', name: 'Read-only SQL pipelines, lineage DAG & saved views', track: 'core', status: 'TESTED', proof: 'src/pipelines/index.ts', note: 'SELECT/WITH allowlist only (zero eval/exec); tracks source -> dataset -> pipeline -> dataset lineage.' },
-    { id: 'ui', name: 'Strict-CSP Workspace UI (8 tabs, zero innerHTML)', track: 'core', status: 'TESTED', proof: 'ui/app.js', note: 'Explorer, Actions, Pipelines, Analytics, Approvals, Frozen queue, Staging, Audit log, and Assistant.' },
+    { id: 'ui', name: 'Strict-CSP Workspace UI (10 tabs, zero innerHTML)', track: 'core', status: 'TESTED', proof: 'ui/app.js', note: 'Explorer, Actions, Pipelines, Analytics, Apps, Assistant, Approvals, Frozen queue, Staging, and Audit log.' },
     { id: 'lakehouse', name: 'Embedded DuckDB + Parquet lakehouse (optional)', track: 'core', status: 'TESTED', proof: 'src/lakehouse/index.ts', note: 'Native allowed_directories, enable_external_access=false, lock_configuration=true; operator-role only.' },
     { id: 'scaffold', name: 'CLI init & zero-dep create-visra scaffolder', track: 'core', status: 'TESTED', proof: 'packages/create-visra/bin/create-visra.mjs', note: 'Published to npm as create-visra@1.1.0 (npx create-visra); generates chmod 600 .env.local with random secrets, bundle.mjs, schema.sql, compose file, lakehouse/.' },
     { id: 'watch-cli', name: 'Live ops CLI watcher (visra --role=cli watch)', track: 'core', status: 'TESTED', proof: 'src/watch/index.ts', note: 'Polls /readyz, cluster status, approvals, UNKNOWN_OUTCOME queue, and jobs with transition alerts, --once, --json, and --fail-on-frozen.' },
@@ -56,7 +56,7 @@ window.VISRA_WATCH_DATA = {
     { id: 'workshop', name: 'Declarative Operational Apps builder (Workshop-style widgets)', track: 'core', status: 'TESTED', proof: 'src/views/index.ts', note: 'Apps tab in /ui persisted via migration 009 (kind=app): kpi_count, bar_chart (CSP-pure <progress>), object_table, and governed action_button (max 12 widgets, strict visibility isolation). No drag-and-drop canvas yet.' },
     { id: 'pq-rls', name: 'Per-row visibility markings inside Parquet files', track: 'core', status: 'TESTED', proof: 'src/lakehouse/index.ts', note: 'Sidecar .meta.json manifests pre-filter DuckDB read_parquet() per caller attribute; EU/US row isolation and unmarked 403 tested live on DuckDB v2.0.1.' },
 
-    // Track B — Cluster, Cloud & Adoption (12 items)
+    // Track B — Cluster, Cloud & Adoption (13 items)
     { id: 'cluster-l1', name: 'Cluster Layer 1: leader leases, SKIP LOCKED queue, replicas, /metrics', track: 'cloud', status: 'TESTED', proof: 'src/cluster/index.ts', note: 'Verified with live 4-way leader election race and 8-worker queue race on PostgreSQL 17.' },
     { id: 'obs', name: 'W3C traceparent & secret-redacting JSON logger', track: 'cloud', status: 'TESTED', proof: 'src/observability/index.ts', note: 'Single-line JSON access logs propagate traceId and scrub auth/secret keys.' },
     { id: 'docker-ci', name: 'Dockerfile & docker-compose config verified in CI', track: 'cloud', status: 'TESTED', proof: '.github/workflows/ci.yml', note: 'Builds cleanly in GitHub Actions on every push (docker CLI not installed locally).' },
@@ -67,9 +67,9 @@ window.VISRA_WATCH_DATA = {
     { id: 'ghcr', name: 'Prebuilt GHCR container images on git tags', track: 'cloud', status: 'TESTED', proof: '.github/workflows/release-image.yml', note: 'Live linux/amd64 images ghcr.io/eleshvaishnav/visra:1.3.0 (:1.3, :latest), :1.2.0, and :1.1.0 pushed and CLI smoke-tested in GitHub Actions.' },
     { id: 'live-cloud', name: 'Live cloud validation (EKS/GKE/AKS, AWS S3/R2, Okta/Entra)', track: 'cloud', status: 'PLANNED', proof: 'CLOUD_ROADMAP.md', note: 'SeaweedFS & Keycloak 26 ran live in CI; no real AWS/GCP/Azure, R2, Okta, or Entra accounts tested yet.' },
     { id: 'demo-inst', name: 'Interactive sandbox & 20-minute domain walkthroughs', track: 'cloud', status: 'TESTED', proof: 'site/sandbox/index.html', note: 'Browser-local Supply Chain sandbox on GitHub Pages (zero backend) + 2 loader-verified PG17 examples (supply-chain, incident-ops). Live PG17 runs self-hosted via infra/sandbox/docker-compose.yml.' },
-    { id: 'community', name: 'External production users, case studies & contributors', track: 'cloud', status: 'PLANNED', proof: 'docs/launch-post.md', note: 'Zero external production users or case studies reported today.' },
+    { id: 'community', name: 'External production users, case studies & contributors', track: 'cloud', status: 'PLANNED', proof: '.github/ISSUE_TEMPLATE/cloud_smoke_report.yml', note: 'Zero external production users or case studies reported today. Issue/PR templates, Discussions, and help wanted issues #1-#3 are live.' },
     { id: 'visra-watch-site', name: 'Visra Watch public tracker & local log analyzer (site/)', track: 'cloud', status: 'TESTED', proof: 'site/index.html', note: 'Zero-build strict-CSP static dashboard verified in Chrome (0 JS errors, 0 CSP violations) with GitHub Pages workflow.' },
-    { id: 'video-v11', name: 'Updated walkthrough video for v1.1.0 + docs polish', track: 'cloud', status: 'PLANNED', proof: 'ROADMAP.md', note: 'Existing local explainer recordings predate v0.7.0-v1.1.0.' },
+    { id: 'video-v11', name: 'Updated walkthrough video for v1.3.0 + docs polish', track: 'cloud', status: 'TESTED', proof: 'docs/assets/visra-v1.3-walkthrough.mp4', note: 'Live PG17 screenshots (explorer-v1.3, apps, approvals, sandbox, watch), H.264 walkthrough MP4, refreshed visra-preview.gif, and v1.3.0 docs synced.' },
   ],
   outOfScope: [
     'Gotham-style surveillance or OSINT mapping workflows.',
@@ -88,7 +88,7 @@ window.VISRA_WATCH_DATA = {
   doneSummary: [
     'Core safety foundation: atomic Postgres action ledger, FOR UPDATE write fences, UNKNOWN_OUTCOME handling, and SELECT-only visra_ro isolation.',
     'Real Foundry data layer: typed ontology links + BFS, CSV/REST/Postgres connectors, safe SELECT/WITH pipelines, lineage DAG, and saved views.',
-    'Full strict-CSP workspace UI (8 tabs + Assistant) with zero innerHTML and zero localStorage.',
+    'Full strict-CSP workspace UI (10 tabs including Apps and Assistant) with zero innerHTML and zero localStorage.',
     'Optional embedded DuckDB/Parquet lakehouse sandboxed via allowed_directories and lock_configuration=true.',
     'Cluster Layer 1 (leader leases, SKIP LOCKED queue, replicas, /metrics), W3C traceparent logs, prebuilt GHCR images (linux/amd64), CI-validated Helm and Terraform.',
     'Declarative Operational Apps builder (Apps tab, migration 009, kpi_count / bar_chart / object_table / action_button widgets) in v1.3.0.',
@@ -107,7 +107,7 @@ window.VISRA_WATCH_DATA = {
       points: [
         'Run npx create-visra ./my-visra-app or use PostgreSQL 17 + Node 24+ from source.',
         'Optional DuckDB/Parquet analytics work out of the box when VISRA_LAKEHOUSE_DIR is set.',
-        'Prebuilt linux/amd64 image ghcr.io/eleshvaishnav/visra:1.1.0 is publicly pullable.',
+        'Prebuilt linux/amd64 image ghcr.io/eleshvaishnav/visra:1.3.0 is publicly pullable.',
       ],
       filterTrack: 'core',
       filterStatus: 'TESTED',
@@ -116,11 +116,11 @@ window.VISRA_WATCH_DATA = {
     {
       id: 'team-pg',
       label: 'Team PG17',
-      verdict: 'Core engine tested; SSO and scheduled syncs planned',
+      verdict: 'Core engine, SSO, and scheduled syncs tested',
       points: [
         'Multi-node worker/reconciler roles run on PostgreSQL 17 with fencing tokens and SKIP LOCKED.',
-        'Auth uses signed HMAC Bearer tokens (RS256 OIDC verified against real Keycloak 26 in CI).',
-        'Caveat: add your own backup/HA Postgres ops and browser SSO if needed.',
+        'Auth supports signed HMAC Bearer tokens, RS256 OIDC (Keycloak 26 tested in CI), and S256 PKCE browser SSO.',
+        'Caveat: add your own backup/HA Postgres ops for production clusters.',
       ],
       filterTrack: 'core',
       filterStatus: 'MOCKED',
@@ -133,7 +133,7 @@ window.VISRA_WATCH_DATA = {
       points: [
         'Hardened Helm chart separates api, worker, and leader-elected reconciler Deployments.',
         'Passes helm lint --strict and kubeconform in GitHub Actions CI.',
-        'Prebuilt linux/amd64 image ghcr.io/eleshvaishnav/visra:1.1.0 is live on GHCR.',
+        'Prebuilt linux/amd64 image ghcr.io/eleshvaishnav/visra:1.3.0 is live on GHCR.',
       ],
       filterTrack: 'cloud',
       filterStatus: 'CODE_ONLY',
@@ -198,7 +198,7 @@ VISRA_WATCH_TOKEN="<token>" npm run watch -- --url=http://127.0.0.1:8080 --once 
         snapshot: {
           capturedAtIso: '2026-12-26T13:00:05.000Z',
           baseUrl: 'http://127.0.0.1:8080',
-          health: { status: 'ok', version: '1.1.0', latencyMs: 6, error: null },
+          health: { status: 'ok', version: '1.3.0', latencyMs: 6, error: null },
           clusterAccess: 'ok',
           cluster: { activeNodes: 2, staleNodes: 0, fencedEntities: 1, readReplicaCount: 1, jobCounts: { QUEUED: 2, LEASED: 1, SUCCEEDED: 14, FAILED: 0, DEAD_LETTER: 1 } },
           approvals: [{ approvalId: 'apr_eu_42', actionName: 'holdShipment', entityType: 'Shipment', entityId: 'S-42', requestedBy: 'agent:aip', createdAtIso: '2026-12-26T12:58:00.000Z' }],

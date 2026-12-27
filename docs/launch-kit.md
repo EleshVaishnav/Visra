@@ -1,77 +1,70 @@
-# Visra Launch Kit (`v0.6.0`)
+# Visra Launch Kit (`v1.3.0`)
 
-Ready-to-post, hype-free drafts you can copy and publish directly. Attach `docs/assets/visra-preview.gif` (or `explorer.png` + `assistant.png`) where supported.
+Ready-to-post drafts updated for `v1.3.0` (Apache-2.0). Review before posting anywhere. Attach `docs/assets/visra-preview.gif` (or `explorer.png`, `apps.png`, and `assistant.png`) where supported.
 
 ---
 
 ## 1. Show HN (Hacker News)
 
 **Title:**
-`Show HN: Visra – Open-source Foundry + AIP on PostgreSQL 17 with write fences & taint gates`
+`Show HN: Visra – Open-source Foundry-style ontology and action firewall on PostgreSQL 17`
 
 **Body:**
-I built Visra (Apache-2.0, TypeScript + PostgreSQL 17) as an open-source Foundry + AIP platform that starts from the unglamorous correctness problems most clones and AI-agent stacks skip:
+I built Visra (`v1.3.0`, Apache-2.0, TypeScript + PostgreSQL 17) as an open-source Foundry-style ontology and action firewall for AI agents. It starts from the write-safety and visibility layer:
 
-- **Journal-first ledger + `FOR UPDATE` write fences:** When an external ERP/API call times out mid-flight, Visra records `UNKNOWN_OUTCOME` and freezes the entity until reconciled or resolved with operator evidence — instead of retrying blindly and double-mutating.
-- **Field-level taint gate for AI agents:** LLMs (Gemini, OpenAI, Anthropic, or local Ollama — zero extra SDK deps) can query visible objects/datasets and traverse links, but can never execute writes directly. Proposed actions land in a durable four-eyes Approvals queue bound to an exact canonical `planHash`.
-- **Pre-pagination visibility pushdown + `visra_ro` separation:** All reads, analytics, connectors, and reconcilers use a separate `SELECT`-only Postgres role. Unauthorized targets return `404` (identical to absent rows) even when fenced.
-- **One process + PostgreSQL 17:** Safe read-only SQL pipelines (no `exec()`/`eval()`), CSV/REST/Postgres connectors, lineage DAG, saved views, clickable BFS relationship graph, and a strict-CSP workspace UI (zero `innerHTML`, zero `localStorage`).
+- Journal-first action ledger with `FOR UPDATE` write fences. When an external write times out, Visra records `UNKNOWN_OUTCOME` and freezes the entity until resolved with evidence instead of retrying blindly. [proof: src/ledger/pg-store.ts]
+- Separate `visra` and `SELECT`-only `visra_ro` PostgreSQL roles with pre-pagination visibility pushdown so hidden rows return `404` like missing rows. [proof: src/query/index.ts]
+- Field-level taint gate for AI agents (BYOK Gemini, OpenAI, Anthropic, or Ollama). Models can query visible data and propose actions into `PENDING` Approvals bound to an exact canonical `planHash`, never write directly. [proof: src/taint/index.ts]
+- Optional DuckDB/Parquet lakehouse with `.meta.json` row-level markings (`allowed_directories`, `enable_external_access = false`, `lock_configuration = true`), OIDC browser SSO (`S256` PKCE, `HttpOnly` cookies), scheduled incremental watermark syncs, and a declarative Operational Apps builder (10 strict-CSP UI tabs). [proof: src/lakehouse/index.ts] [proof: src/policy/sso.ts] [proof: src/views/index.ts]
+- Runtime has 1 required npm dependency (`pg`) and optional `@duckdb/node-api`. [proof: package.json]
 
 Repo: https://github.com/EleshVaishnav/Visra
-3-min quickstart: `node dist/src/main.js --role=cli init ./my-domain`
+Browser simulation (zero setup): https://eleshvaishnav.github.io/Visra/sandbox/
+Live tracker: https://eleshvaishnav.github.io/Visra/
+Quickstart: `npx create-visra ./my-visra-app` or `docker pull ghcr.io/eleshvaishnav/visra:1.3.0` (`linux/amd64`)
 
-Explicit non-goals & unresolvable trade-offs are documented right in the README (no Gotham surveillance/OSINT maps, no Apollo fleet deployment, single external mutation ceiling per action). I'd love feedback from anyone who has wrestled with idempotency, ontology writeback, or taint gating in production.
+Limits: actions are capped at 1 external mutation (`I3`); Gotham-style surveillance maps and Apollo-style fleet deployment are out of scope; AWS/GCP/Azure, R2, Okta, Entra, OpenAI, Anthropic, and Ollama have not been run live in current CI (SeaweedFS S3 and Keycloak 26.0 passed CI smoke run `52090936938`); zero external production users or case studies exist yet. AI coding assistance was used heavily to write and test Visra.
 
 ---
 
 ## 2. Reddit (`r/selfhosted` / `r/postgres`)
 
 **Title:**
-`I built Visra: an open-source Palantir Foundry + AIP platform that runs on 1 Node process + PostgreSQL 17 (Apache-2.0)`
+`I built Visra v1.3.0: open-source Foundry-style ontology + action firewall on Node 24+ and PostgreSQL 17 (Apache-2.0)`
 
 **Body:**
-Instead of spinning up Elasticsearch + Kafka + Redis + OPA + Cube, Visra runs the core Foundry + AIP stack on **TypeScript (Node 24+) + PostgreSQL 17** with just `pg` as a runtime dependency:
+Visra runs in one TypeScript/Node 24+ process on PostgreSQL 17 (`pg` required, `@duckdb/node-api` optional):
 
-- **Workspace UI (`/ui`)**: Object Explorer with clickable multi-hop BFS graph, schema-driven Action forms, CSV / SSRF-guarded REST / read-only Postgres connectors, safe SQL pipelines + SVG lineage DAG, Analytics bar charts, Saved Views, and an AIP Assistant tab.
-- **Correctness first**: Journal-first action ledger, `FOR UPDATE` write fences (verified with a 12-way parallel race test against live Postgres 17), separate `visra` (write) and `visra_ro` (`SELECT`-only) roles.
-- **Safe AI agents**: BYOK Gemini / OpenAI / Anthropic / Ollama. The LLM can investigate visible rows and propose actions, which always enter **Approvals** as `PENDING` bound to exact `planHash`.
-- **3-minute start**: `visra --role=cli init ./my-domain` scaffolds a real bundle + `schema.sql`, or run `infra/compose/docker-compose.yml`.
+- 10-tab strict-CSP workspace UI (`/ui`, zero `innerHTML`, zero `localStorage`): Explorer (BFS graph + Saved Views), Actions, Pipelines (CSV, REST, Postgres, S3 SigV4, scheduled watermark syncs, lineage DAG), Analytics, Apps (declarative KPI/chart/table/action widgets), Assistant, Approvals, Frozen queue, Staging, and Audit log. [proof: ui/index.html]
+- Write safety: journal-first ledger, `FOR UPDATE` write fences (12-way parallel race test on live PG17), and separate `visra` / `visra_ro` roles. [proof: src/ledger/pg-store.ts]
+- Auth: HMAC Bearer tokens plus RS256 OIDC/JWKS and browser SSO (`S256` PKCE + `HttpOnly; SameSite=Lax` cookie + CSRF guard). [proof: src/policy/sso.ts]
+- Self-hosted quickstart: `npx create-visra ./my-visra-app`, `infra/sandbox/docker-compose.yml` (`ghcr.io/eleshvaishnav/visra:1.3.0`), or try the client-side browser sandbox at https://eleshvaishnav.github.io/Visra/sandbox/ [proof: infra/sandbox/docker-compose.yml]
 
-GitHub: https://github.com/EleshVaishnav/Visra
+Repo: https://github.com/EleshVaishnav/Visra
 
-Honest caveats: single external mutation per action (no cross-system saga engine), Gotham/Apollo out of scope, and token auth is currently CLI-minted HMAC Bearer tokens (OIDC/SSO not built yet). Curious what connectors or auth features you'd need first!
+Limits: no live AWS/GCP/Azure, R2, Okta, or Entra runs yet (SeaweedFS S3 and Keycloak 26.0 ran in CI); `linux/amd64` container images only; single external mutation per action (`I3`); Gotham and Apollo are out of scope; zero external production users today. AI coding assistance was used heavily to build and test this project.
 
 ---
 
 ## 3. X / Twitter Thread
 
-1/ Most “open-source Palantir Foundry” repos build a graph UI and skip every hard correctness problem.
-
-I built **Visra** (`v0.6.0`, Apache-2.0) — open-source Foundry + AIP on **1 Node process + PostgreSQL 17**.
+1/ I built Visra (`v1.3.0`, Apache-2.0): an open-source Foundry-style ontology and action firewall on Node 24+ and PostgreSQL 17.
 https://github.com/EleshVaishnav/Visra
-*(attach `docs/assets/visra-preview.gif`)*
+Browser sandbox: https://eleshvaishnav.github.io/Visra/sandbox/
 
-2/ What breaks first when AI agents touch real ERP/API data?
-- Flaky writes time out → blind retries double-charge or double-cancel
-- Prompt injection in DB text triggers writes
-- Unauthorized callers leak row existence via counts/errors
+2/ What breaks when AI agents touch real APIs or ERPs:
+Flaky writes time out and retry blindly -> duplicate side effects. Untrusted DB text triggers writes. Filtered pagination leaks hidden row existence.
 
-Visra treats those as core DB invariants, not afterthoughts.
+3/ What is implemented and tested locally on PG17 + DuckDB (`59/59` tests):
+- Journal-first ledger + `FOR UPDATE` write fences (`UNKNOWN_OUTCOME`). [proof: src/ledger/pg-store.ts]
+- Separate `SELECT`-only `visra_ro` role. [proof: src/query/index.ts]
+- Field-level taint gate (`planHash` approvals). [proof: src/taint/index.ts]
+- Optional DuckDB/Parquet lakehouse with row-level `.meta.json` markings. [proof: src/lakehouse/index.ts]
+- OIDC browser SSO (`S256` PKCE), scheduled watermark syncs, and 10-tab strict-CSP `/ui` with Operational Apps. [proof: src/policy/sso.ts] [proof: src/views/index.ts]
 
-3/ Under the hood:
-- Journal-first action ledger + `FOR UPDATE` write fences (`12`-way Postgres race test: 1 dispatch, 11 fenced)
-- Separate `SELECT`-only `visra_ro` role
-- Field-level taint gate: LLMs only queue `PENDING` approvals bound to exact `planHash`
-- Strict CSP UI, zero `innerHTML`, zero `localStorage`
+4/ Try it:
+`npx create-visra ./my-visra-app`
+`docker pull ghcr.io/eleshvaishnav/visra:1.3.0`
+Tracker: https://eleshvaishnav.github.io/Visra/
 
-4/ And it's actually usable:
-- Explorer + clickable multi-hop BFS graph + Saved Views
-- CSV, SSRF-guarded REST JSON & read-only Postgres connectors
-- Safe SQL pipelines (zero `exec()`) + SVG Lineage DAG
-- BYOK Gemini / OpenAI / Anthropic / Ollama (live-tested against Gemini Interactions v1beta!)
-
-5/ Scaffold a working workspace in ~3 minutes:
-`node dist/src/main.js --role=cli init ./my-domain`
-
-No Gotham surveillance, no Apollo fleet ops, no vaporware stubs — just clean operational ontology + safe AI actions on Postgres 17.
-Feedback & PRs welcome!
+5/ Limits: `linux/amd64` images only, no live AWS/GCP/Azure/R2/Okta/Entra tests yet (SeaweedFS + Keycloak 26 ran in CI), single-mutation cap (`I3`), no external users yet. Built heavily with AI coding assistance.

@@ -1,0 +1,30 @@
+name: Feature request
+description: Suggest a connector, UI workflow, domain example, or runtime improvement.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: What operational or ontology task is hard or missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed approach
+      description: Keep in mind Visra stays fail-closed, single-mutation (`I3`), and Gotham/Apollo out of scope.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Ontology & Action Ledger
+        - Connectors & Pipelines
+        - Lakehouse (DuckDB/Parquet)
+        - Workspace UI / Operational Apps
+        - Auth / OIDC / SSO
+        - Helm / Terraform / CI
+        - Examples / Docs

@@ -4,9 +4,9 @@
 
 Connect data, model typed ontology objects and links, run read-only SQL pipelines with lineage, inspect records in a strict-CSP workspace UI, query Parquet snapshots with DuckDB, and let LLMs propose actions without letting an AI agent or failed network call write directly to your system of record.
 
-**Try it in 60 seconds (browser-local simulation, zero setup):** [Visra Sandbox](https://eleshvaishnav.github.io/Visra/sandbox/) · **Live progress tracker:** [Visra Watch](https://eleshvaishnav.github.io/Visra/) · **20-min runnable walkthrough:** [`examples/supply-chain/`](examples/supply-chain/README.md)
+![Visra Workspace Preview — Explorer, Operational Apps, Approvals, Sandbox, and Visra Watch](docs/assets/visra-preview.gif)
 
-![Visra Workspace Preview — Explorer, Pipelines, Analytics, and AIP Assistant](docs/assets/visra-preview.gif)
+[Watch the `v1.3.0` narrated walkthrough video (`2.1 MB` MP4)](docs/assets/visra-v1.3-walkthrough.mp4) · **Try it in 60 seconds (browser-local simulation, zero setup):** [Visra Sandbox](https://eleshvaishnav.github.io/Visra/sandbox/) · **Live progress tracker:** [Visra Watch](https://eleshvaishnav.github.io/Visra/) · **20-min runnable walkthrough:** [`examples/supply-chain/`](examples/supply-chain/README.md)
 
 ---
 
@@ -35,7 +35,7 @@ Scaffold a standalone domain workspace (keeps `src/` 100% fail-closed with zero 
 npx create-visra ./my-visra-app
 
 # Pull the prebuilt container image (linux/amd64, built on v* git tags)
-docker pull ghcr.io/eleshvaishnav/visra:1.1.0
+docker pull ghcr.io/eleshvaishnav/visra:1.3.0
 
 # Or run from source:
 git clone https://github.com/EleshVaishnav/Visra.git
@@ -74,6 +74,14 @@ Full walkthrough (including `docker compose`, external HTTP adapters, and Gemini
 |---|---|
 | ![Visra Analytics bar chart](docs/assets/analytics.png) | ![Visra AIP Assistant with tool trace and approval proposal](docs/assets/assistant.png) |
 
+| Operational Apps (`v1.3.0`, KPI / Charts / Actions) | Approvals (Taint-Gated `planHash` Queue) |
+|---|---|
+| ![Visra Operational Apps tab](docs/assets/apps.png) | ![Visra taint-gated Approvals queue](docs/assets/approvals.png) |
+
+| Visra Sandbox (Browser-Local Simulation) | Visra Watch (Audited Progress Tracker) |
+|---|---|
+| ![Visra browser-local Sandbox](docs/assets/sandbox.png) | ![Visra Watch tracker](docs/assets/watch.png) |
+
 Every tab runs under strict CSP (`default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'`), **zero `innerHTML`**, **zero `localStorage`/cookies**, and **zero Chrome DevTools accessibility warnings**.
 
 ---
@@ -82,14 +90,14 @@ Every tab runs under strict CSP (`default-src 'self'; script-src 'self'; style-s
 
 - **Core Action & Guardrail Engine (`v0.1.1`):** Journal-first atomic Postgres ledger, `FOR UPDATE` write fences, separate `visra`/`visra_ro` roles, HMAC-SHA256 auth & revocation, taint gate, four-eyes approvals, Zone 1 → Zone 2 staging/promotion, SSRF-guarded HTTP adapter, bounded MCP stdio.
 - **Data, Ontology & SQL Pipelines (`v0.2.0`):** Persistent link graph (`create`, real `delete`, forward/reverse, visibility-scoped multi-hop BFS), RFC-4180 CSV & SSRF-guarded REST JSON connectors, safe read-only `SELECT`/`WITH` SQL pipeline engine (zero `exec()`/`eval()`), lineage DAG, and live 12-way Postgres write-fence race test.
-- **Foundry Workspace UI (`v0.3.0`):** **Explorer**, **Actions**, **Pipelines**, **Analytics**, **Approvals**, **Frozen queue**, **Staging**, and **Audit log**.
+- **Foundry Workspace UI (`v0.3.0` → `v1.3.0`):** 10 tabs under strict CSP — **Explorer**, **Actions**, **Pipelines**, **Analytics**, **Apps**, **Assistant**, **Approvals**, **Frozen queue**, **Staging**, and **Audit log**.
 - **Multi-Provider AIP (`v0.4.0`):** Bring-your-own-key **Gemini** (Interactions `v1beta`), **OpenAI**, **Anthropic**, and local **Ollama** — zero extra SDK bloat, bounded tool loop, durable `visra_aip_runs`, and **Assistant** tab.
 - **Hardening & Live Gemini Verification (`v0.5.0`):** Fixed live Gemini `model_output` step parsing, full 4-migration `docker-compose.yml` with automatic `visra_ro` role bootstrap, Node 24-native CI (`checkout@v7` / `setup-node@v7`), screenshots, and quickstart guide.
 - **Onboarding & Foundry Polish (`v0.6.0`):** `visra --role=cli init <dir>` scaffolder, read-only **`postgres` source connector** (blocks internal `visra_*` tables), persistent **Saved Views** (`explorer` & `analytics`), **clickable BFS graph nodes** to pivot across linked objects, CI **`docker build` + `docker compose config`** verification, and ready-to-post launch kit.
 - **Cluster Layer 1 — Horizontal Scale Core (`v0.7.0`):** Multi-node runtime on PostgreSQL 17 ([`CLOUD_ROADMAP.md`](CLOUD_ROADMAP.md)): monotonic fencing-token leader election (`visra_leader_leases`), node heartbeat registry (`visra_cluster_nodes`), `FOR UPDATE SKIP LOCKED` job queue with retries/backoff/DLQ (`visra_job_queue`), optional read-replica round-robin routing (`DATABASE_READ_REPLICA_URLS`), `--role=worker` mode, Kubernetes `/healthz` + `/readyz` probes, and auth-gated Prometheus `/metrics`.
 - **Cluster Layer 2 — Kubernetes & Observability (`v0.8.0`):** Hardened Helm chart (`infra/helm/visra/`) separating `api`, `worker`, and leader-elected `reconciler` Deployments (non-root `runAsUser: 1000`, `readOnlyRootFilesystem: true`, `drop: ["ALL"]`, HPA, PDB, split egress/API-ingress `NetworkPolicy`, optional `ServiceMonitor`), zero-dep W3C `traceparent` propagation + secret-redacting structured JSON logs (`src/observability/index.ts`), and CI `helm lint --strict` + `kubeconform` validation.
 - **Cluster Layers 3 & 4 — S3 SigV4, OIDC/JWKS & Multi-Cloud Terraform (`v1.0.0`):** Zero-dep S3-compatible object storage connector (`src/storage/s3.ts`: AWS S3 / GCS Interop / MinIO / R2, CSV/JSON/NDJSON, `POST /api/v1/connectors/s3`), zero-dep RS256 OIDC/JWKS verifier (`src/policy/oidc.ts`), and AWS/GCP/Azure Terraform modules (`infra/terraform/`) validated in CI via `terraform fmt -check` + `terraform validate`.
-- **DuckDB/Parquet Lakehouse & Scaffolder (`v1.1.0`):** Optional `@duckdb/node-api` analytical engine (`src/lakehouse/index.ts`) sandboxed with `allowed_directories`, `enable_external_access = false`, and `lock_configuration = true` (`GET /api/v1/lakehouse/files`, `POST /api/v1/lakehouse/export-dataset`, `POST /api/v1/lakehouse/query`), zero-dep `create-visra` on npm (`npx create-visra`), prebuilt GHCR image (`ghcr.io/eleshvaishnav/visra:1.1.0`), **Visra Watch** (`site/` + `src/watch/`), and an `anti-hype`-checked launch draft at `docs/launch-post.md`.
+- **DuckDB/Parquet Lakehouse & Scaffolder (`v1.1.0`):** Optional `@duckdb/node-api` analytical engine (`src/lakehouse/index.ts`) sandboxed with `allowed_directories`, `enable_external_access = false`, and `lock_configuration = true` (`GET /api/v1/lakehouse/files`, `POST /api/v1/lakehouse/export-dataset`, `POST /api/v1/lakehouse/query`), zero-dep `create-visra@1.1.0` on npm (`npx create-visra`), prebuilt GHCR images (`ghcr.io/eleshvaishnav/visra:1.3.0`, `:1.3`, `:latest`), **Visra Watch** (`site/` + `src/watch/`), and an `anti-hype`-checked launch draft at `docs/launch-post.md`.
 - **SSO, Incremental Syncs & Row-Level Lakehouse (`v1.2.0`):** OIDC Browser SSO with S256 PKCE, `visra_sso_flows` one-shot state (revoked from `visra_ro`), `HttpOnly; SameSite=Lax` session cookies, CSRF guard, and revocation logout (`src/policy/sso.ts`, `/api/v1/auth/sso/{login,callback,logout}`); scheduled incremental pipeline syncs with watermark tracking & `FOR UPDATE SKIP LOCKED` claims (`migrations/008_visra_v12_features.sql`, `/api/v1/pipeline-schedules`); and fail-closed row-level Parquet markings via `.meta.json` sidecars pre-filtered inside DuckDB (`src/lakehouse/index.ts`).
 - **Operational Apps Builder (`v1.3.0`):** Declarative Workshop-style **Apps** tab inside `/ui` persisted in PostgreSQL (`migrations/009_visra_apps.sql`, `kind='app'` on `/api/v1/views`), supporting validated `kpi_count`, `bar_chart` (native `<progress>` bars, zero inline styles), `object_table`, and governed `action_button` widgets under strict CSP and visibility isolation (`src/views/index.ts`, `ui/app.js`).
 
@@ -118,7 +126,7 @@ Every tab runs under strict CSP (`default-src 'self'; script-src 'self'; style-s
 
 ```bash
 npm run cli -- init ./my-domain               # Scaffold a starter domain bundle + schema.sql
-npm run cli -- migrate                        # Apply sorted migrations/001..005.sql
+npm run cli -- migrate                        # Apply sorted migrations/001..009.sql
 npm run cli -- export-ir --contract=<file>    # Emit SQL DDL + JSON Schema + LossReport
 npm run cli -- mint-token --actor=<id> --roles=<r1,r2> --ttl-seconds=3600 --attr=region=EU
 npm run cli -- revoke-token <tokenId> <reason>
@@ -145,7 +153,7 @@ npm test                                      # Boundary checks + strict tsc + f
 | Path | Purpose |
 |---|---|
 | [`docs/quickstart.md`](docs/quickstart.md) | PostgreSQL 17 setup, `VISRA_CONTRACT_MODULE` guide, `docker compose`, and AIP env vars |
-| [`docs/launch-kit.md`](docs/launch-kit.md) | Earlier Show HN, Reddit, and X draft kit |
+| [`docs/launch-kit.md`](docs/launch-kit.md) | Ready-to-post Show HN, Reddit, and X drafts (`v1.3.0`) |
 | [`docs/launch-post.md`](docs/launch-post.md) | Fact-checked launch draft gated by `anti-hype` `check.py` |
 | [`site/`](site/README.md) | **Visra Watch** static progress tracker & interactive **Sandbox** (`site/sandbox/`) on GitHub Pages |
 | [`infra/sandbox/`](infra/sandbox/README.md) | 1-command self-hosted live PG17 + GHCR Supply Chain sandbox (`docker compose`) |

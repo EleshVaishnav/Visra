@@ -56,10 +56,14 @@ export default {
         reason: { name: 'reason', type: 'string', ownership: 'ontology_owned', trust: 'TRUSTED_STRUCTURED', nullable: false, required: true },
       },
       preconditions: [
-        ({ target }) =>
-          target.status === 'delivered'
-            ? { code: 'PRECONDITION_REJECTED', message: 'Cannot hold an already delivered shipment' }
-            : null,
+        {
+          id: 'not_delivered',
+          description: 'Cannot hold an already delivered shipment',
+          evaluate: ({ target }) =>
+            target.status === 'delivered'
+              ? { code: 'PRECONDITION_REJECTED', message: 'Cannot hold an already delivered shipment' }
+              : undefined,
+        },
       ],
       planEffects: ({ target, params }) => [
         {

@@ -34,10 +34,14 @@ export default {
         ticketId: { name: 'ticketId', type: 'string', ownership: 'ontology_owned', trust: 'TRUSTED_STRUCTURED', nullable: false, required: true },
       },
       preconditions: [
-        ({ target }) =>
-          target.status === 'frozen'
-            ? { code: 'PRECONDITION_REJECTED', message: 'Service is already frozen' }
-            : null,
+        {
+          id: 'not_frozen',
+          description: 'Service is already frozen',
+          evaluate: ({ target }) =>
+            target.status === 'frozen'
+              ? { code: 'PRECONDITION_REJECTED', message: 'Service is already frozen' }
+              : undefined,
+        },
       ],
       planEffects: ({ target, params }) => [
         {

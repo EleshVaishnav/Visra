@@ -16,6 +16,16 @@ test('Example domain bundles pass Visra fail-closed loader validation', async ()
       true,
       loaded.ok ? '' : `${bundlePath} failed validation: ${loaded.error.code}: ${loaded.error.message}`,
     );
+    if (loaded.ok) {
+      for (const action of loaded.value.actionTypes.values()) {
+        for (const pre of action.preconditions) {
+          assert.equal(typeof pre.id, 'string');
+          assert.equal(typeof pre.evaluate, 'function');
+          const res = pre.evaluate({ target: {}, params: {}, nowIso: '2026-12-27T00:00:00.000Z' });
+          assert.equal(res === undefined || (typeof res.code === 'string' && typeof res.message === 'string'), true);
+        }
+      }
+    }
   }
 });
 

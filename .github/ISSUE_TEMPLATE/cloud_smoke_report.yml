@@ -1,0 +1,42 @@
+name: Cloud / IdP smoke test report
+description: Submit redacted output from scripts/live-cloud-smoke.mjs against AWS, GCP, Azure, S3/R2, Okta, or Entra.
+labels: ["help wanted"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste access keys, client secrets, tokens, or private account IDs.
+        `scripts/live-cloud-smoke.mjs` already omits secrets from stdout.
+  - type: dropdown
+    id: target
+    attributes:
+      label: Target service tested
+      options:
+        - AWS S3
+        - Google Cloud Storage (S3 Interop)
+        - Cloudflare R2
+        - Okta OIDC
+        - Microsoft Entra ID
+        - AWS EKS / GCP GKE / Azure AKS
+        - Other S3-compatible or OIDC provider
+    validations:
+      required: true
+  - type: input
+    id: visra-ref
+    attributes:
+      label: Visra tag or commit SHA
+      placeholder: "v1.3.0"
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Redacted command output
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: IAM, CORS, or quirk notes
+      description: Any provider-specific settings needed (e.g. virtual-host vs path-style, claim mapping, redirect URIs).

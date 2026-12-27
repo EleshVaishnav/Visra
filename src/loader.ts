@@ -116,6 +116,27 @@ export function validateDomainBundle(bundle: VisraDomainBundle): Result<Validate
         `Action "${at.actionName}" declares empty requiredRoles (fail-closed)`,
       );
     }
+    if (!Array.isArray(at.preconditions)) {
+      return err(
+        'INVALID_PARAMS',
+        `Action "${at.actionName}" preconditions must be an array`,
+      );
+    }
+    for (let i = 0; i < at.preconditions.length; i += 1) {
+      const pre = at.preconditions[i] as unknown as Record<string, unknown> | undefined;
+      if (
+        !pre ||
+        typeof pre !== 'object' ||
+        typeof pre['id'] !== 'string' ||
+        !pre['id'].trim() ||
+        typeof pre['evaluate'] !== 'function'
+      ) {
+        return err(
+          'INVALID_PARAMS',
+          `Action "${at.actionName}" precondition[${i}] must be { id, description, evaluate() }`,
+        );
+      }
+    }
 
     if (at.adapterTier !== 'local_only') {
       const adapter = bundle.adapters.get(at.actionName);

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: GitHub Discussions
+    url: https://github.com/EleshVaishnav/Visra/discussions
+    about: Questions, self-hosting setups, and design ideas.
+  - name: Security Policy
+    url: https://github.com/EleshVaishnav/Visra/blob/main/SECURITY.md
+    about: Report vulnerabilities privately instead of opening a public issue.

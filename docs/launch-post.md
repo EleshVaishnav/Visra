@@ -11,7 +11,7 @@
 | Action-side taint gate blocks high-impact tainted agent writes unless approved with matching `planHash` | `TESTED` | `src/taint/index.ts`, `tests/oracle-and-taint.test.ts`, `tests/stage4-aip.test.ts` |
 | OIDC browser SSO (PKCE S256, `HttpOnly; SameSite=Lax` cookie, CSRF guard, logout revocation), scheduled incremental watermark syncs (`FOR UPDATE SKIP LOCKED`), row-level DuckDB/Parquet markings, and declarative Operational Apps builder (`kind='app'`) | `TESTED` | `src/policy/sso.ts`, `src/pipelines/index.ts`, `src/lakehouse/index.ts`, `src/views/index.ts`, `migrations/008_visra_v12_features.sql`, `migrations/009_visra_apps.sql`, `tests/v12-features.test.ts`, `tests/v13-apps.test.ts` (59/59 tests passing locally on PG17 + DuckDB `v2.0.1`) |
 | Zero-dependency `create-visra@1.1.0` scaffolder published on npm (`npx create-visra`) generates `.env.local` (`chmod 600`), `bundle.mjs`, `schema.sql`, `docker-compose.yml`, and `lakehouse/` and passes Visra's loader | `TESTED` | `packages/create-visra/bin/create-visra.mjs`, `tests/lakehouse-and-create-visra.test.ts`, live `npx --yes --prefer-online create-visra@1.1.0` (`LOADER_OK: true`) |
-| Prebuilt GHCR container image `ghcr.io/eleshvaishnav/visra:1.1.0` (`linux/amd64`) built on `v*` git tags | `TESTED` | `.github/workflows/release-image.yml`, run `52075736898`, anonymous manifest check `HTTP 200` |
+| Prebuilt GHCR container image `ghcr.io/eleshvaishnav/visra:1.3.0` (`linux/amd64`) built on `v*` git tags | `TESTED` | `.github/workflows/release-image.yml`, run `52109052024` (`:1.3.0`, `:1.3`, `:latest`) |
 | Multi-provider AIP REST client (Gemini Interactions, OpenAI, Anthropic, Ollama) | `MOCKED` (HTTP fixtures) / Gemini live in `v0.5.0` | `src/aip/index.ts`, `tests/stage4-aip.test.ts` (all 4 providers mocked in test suite; OpenAI, Anthropic, and Ollama not run live in this session) |
 | S3 SigV4 connector (`src/storage/s3.ts`) and RS256 OIDC/JWKS verifier (`src/policy/oidc.ts`) | `TESTED` (SeaweedFS & Keycloak 26 CI) / AWS/R2/Okta/Entra untested | `.github/workflows/live-smoke.yml` (run `52090936938`: `S3_SMOKE_OK`, `OIDC_SMOKE_OK`, `LIVE_CLOUD_SMOKE_PASSED: 2 target(s) verified.`), `tests/layer3-s3.test.ts`, `tests/layer4-oidc-terraform.test.ts` |
 | Helm chart (`infra/helm/visra/`) and AWS/GCP/Azure Terraform modules (`infra/terraform/`) | `CODE ONLY` (lint/validate only) | `infra/helm/visra/Chart.yaml`, `tests/layer2-observability.test.ts`, `tests/layer4-oidc-terraform.test.ts` (not applied to live clusters or clouds) |
@@ -45,7 +45,7 @@ Visra combines typed ontology objects, SQL pipelines, and an action ledger with 
 - Optional DuckDB + Parquet lakehouse (`@duckdb/node-api`) exports Postgres datasets to Parquet with `.meta.json` row-level marking manifests and runs read-only DuckDB queries inside `allowed_directories`, `enable_external_access = false`, and `lock_configuration = true`. [proof: src/lakehouse/index.ts]
 - Declarative Operational Apps builder (`Apps` tab in `/ui`, `migrations/009_visra_apps.sql`) saves visibility-scoped KPI, `<progress>` bar chart, table, and governed action widgets in PostgreSQL. [proof: src/views/index.ts] [proof: ui/app.js]
 - Zero-dependency `create-visra@1.1.0` on npm (`npx create-visra`) generates `.env.local` (`chmod 600` with random CSPRNG secrets), `bundle.mjs`, `schema.sql`, `docker-compose.yml`, and `lakehouse/`. [proof: packages/create-visra/bin/create-visra.mjs]
-- Prebuilt `linux/amd64` container image `ghcr.io/eleshvaishnav/visra:1.1.0` (`:1.1`, `:latest`) published via GitHub Actions and pullable anonymously. [proof: .github/workflows/release-image.yml]
+- Prebuilt `linux/amd64` container image `ghcr.io/eleshvaishnav/visra:1.3.0` (`:1.3`, `:latest`) published via GitHub Actions on git tags. [proof: .github/workflows/release-image.yml]
 - Boundary checks enforce zero empty files, no `eval`/`Function`/`exec`/`child_process` inside `src/`, and an acyclic internal module DAG. [proof: scripts/check-boundaries.mjs]
 - Core runtime has one required npm dependency (`pg`); `@duckdb/node-api` is optional. [proof: package.json]
 
@@ -69,7 +69,7 @@ AI coding assistance was used heavily to design, write, refactor, and document V
 - Gotham-style surveillance/OSINT maps and Apollo-style air-gapped fleet deployment are out of scope.
 - No live AWS, GCP, Azure, R2, Okta, Entra, Kubernetes, OpenAI, Anthropic, or Ollama runs were executed for this release (SeaweedFS S3 and Keycloak 26.0 ran in CI).
 - Software guardrails cannot stop read-side inference across aggregate queries or untrusted text stored inside trusted ERP columns.
-- Zero external production users, case studies, or public hosted demo instance exist today.
+- Zero external production users or case studies exist today. The GitHub Pages Sandbox is a client-side simulation; live PostgreSQL 17 runs self-hosted via `infra/sandbox/`.
 
 ## What was cut and why
 
