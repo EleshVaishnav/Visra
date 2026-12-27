@@ -213,7 +213,7 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8080/realms/visra-smoke/.well-known/openid-configuration >/dev/null
 
-          KC_USER_PASS="$KC_USER_PASS" TOKEN=$(node --input-type=module <<'EOF'
+          TOKEN=$(KC_USER_PASS="$KC_USER_PASS" node --input-type=module <<'EOF'
           const body = new URLSearchParams({
             grant_type: 'password',
             client_id: 'visra-cli',
