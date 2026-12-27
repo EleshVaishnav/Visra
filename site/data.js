@@ -154,7 +154,7 @@ window.VISRA_WATCH_DATA = {
     },
   ],
   releases: [
-    { tag: 'v1.4.0', date: '2026-12-27', sha: 'pending', summary: 'Non-toy billing-refunds HTTP E2E story (7/7 live PG17 checks, 504+503 UNKNOWN_OUTCOME, zero double refunds), live Gemini & Ollama gemma4:12b evals (4/4 each), experimental/ quarantine for Helm & Terraform, multi-arch amd64/arm64 GHCR build, cold-start CI job, and operator normalization fix in query/aip.' },
+    { tag: 'v1.4.0', date: '2026-12-27', sha: 'd6f08b1', summary: 'Non-toy billing-refunds HTTP E2E story (7/7 live PG17 checks, 504+503 UNKNOWN_OUTCOME, zero double refunds), live Gemini & Ollama gemma4:12b evals (4/4 each), experimental/ quarantine for Helm & Terraform, multi-arch amd64/arm64 GHCR build, cold-start CI job, and operator normalization fix in query/aip.' },
     { tag: 'v1.3.0', date: '2026-12-27', sha: '41d9191', summary: 'Declarative Operational Apps builder (Apps tab, migration 009, KPI/chart/table/action widgets, strict CSP & visibility isolation), browser Sandbox, examples/{supply-chain,incident-ops}, and CONTRIBUTING.md (59/59 CI pass; GHCR 1.3.0 live).' },
     { tag: 'v1.2.0', date: '2026-12-27', sha: '0b40000', summary: 'OIDC browser SSO (S256 PKCE + HttpOnly cookies + CSRF guard), scheduled incremental pipeline syncs with watermark tracking & SKIP LOCKED claims, and row-level DuckDB/Parquet markings (55/55 CI pass; GHCR 1.2.0 live).' },
     { tag: 'v1.1.0', date: '2026-12-26', sha: '243d660', summary: 'Optional DuckDB/Parquet lakehouse (@duckdb/node-api), zero-dep packages/create-visra scaffolder, sharpened README, and anti-hype checked launch post (49/49 CI pass).' },
