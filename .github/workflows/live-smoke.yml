@@ -1,0 +1,226 @@
+name: Live MinIO & Keycloak Smoke Test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/storage/s3.ts"
+      - "src/policy/oidc.ts"
+      - "scripts/live-cloud-smoke.mjs"
+      - ".github/workflows/live-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  minio-and-keycloak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies and build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Start real MinIO server & upload NDJSON fixture via SigV4
+        shell: bash
+        run: |
+          MINIO_USER="visra_ci_$(openssl rand -hex 4)"
+          MINIO_PASS="$(openssl rand -hex 20)"
+          echo "::add-mask::$MINIO_PASS"
+          echo "VISRA_S3_ACCESS_KEY_ID=$MINIO_USER" >> "$GITHUB_ENV"
+          echo "VISRA_S3_SECRET_ACCESS_KEY=$MINIO_PASS" >> "$GITHUB_ENV"
+
+          docker run -d --name visra-minio \
+            -p 127.0.0.1:9000:9000 \
+            -e MINIO_ROOT_USER="$MINIO_USER" \
+            -e MINIO_ROOT_PASSWORD="$MINIO_PASS" \
+            quay.io/minio/minio:latest server /data
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1; then
+              echo "MinIO ready"
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null
+
+          # Create bucket & upload orders.ndjson using pure Node AWS SigV4 (tests real MinIO auth on write too).
+          MINIO_USER="$MINIO_USER" MINIO_PASS="$MINIO_PASS" node --input-type=module <<'EOF'
+          import { createHash, createHmac } from 'node:crypto';
+          const endpoint = 'http://127.0.0.1:9000';
+          const region = 'us-east-1';
+          const ak = process.env.MINIO_USER;
+          const sk = process.env.MINIO_PASS;
+          const sha256 = (b) => createHash('sha256').update(b).digest('hex');
+          const hmac = (k, d) => createHmac('sha256', k).update(d).digest();
+          async function sigv4Put(path, body = '') {
+            const iso = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
+            const ds = iso.slice(0, 8);
+            const ph = sha256(body);
+            const ch = `host:127.0.0.1:9000\nx-amz-content-sha256:${ph}\nx-amz-date:${iso}\n`;
+            const sh = 'host;x-amz-content-sha256;x-amz-date';
+            const cr = ['PUT', path, '', ch, sh, ph].join('\n');
+            const scope = `${ds}/${region}/s3/aws4_request`;
+            const sts = ['AWS4-HMAC-SHA256', iso, scope, sha256(cr)].join('\n');
+            const kSign = hmac(hmac(hmac(hmac(`AWS4${sk}`, ds), region), 's3'), 'aws4_request');
+            const sig = createHmac('sha256', kSign).update(sts).digest('hex');
+            const res = await fetch(`${endpoint}${path}`, {
+              method: 'PUT',
+              headers: {
+                'x-amz-content-sha256': ph,
+                'x-amz-date': iso,
+                authorization: `AWS4-HMAC-SHA256 Credential=${ak}/${scope}, SignedHeaders=${sh}, Signature=${sig}`,
+              },
+              body,
+            });
+            if (!res.ok) {
+              throw new Error(`MinIO PUT ${path} failed: HTTP ${res.status} ${await res.text()}`);
+            }
+          }
+          await sigv4Put('/visra-smoke');
+          await sigv4Put('/visra-smoke/exports/orders.ndjson', [
+            JSON.stringify({ id: 'o1', hub: 'FRA', region: 'EU' }),
+            JSON.stringify({ id: 'o2', hub: 'AMS', region: 'EU' }),
+          ].join('\n') + '\n');
+          console.log('Uploaded fixture to MinIO: /visra-smoke/exports/orders.ndjson');
+          EOF
+
+      - name: Start real Keycloak 26 server with ephemeral visra-smoke realm
+        shell: bash
+        run: |
+          KC_ADMIN_PASS="$(openssl rand -hex 20)"
+          KC_USER_PASS="$(openssl rand -hex 20)"
+          echo "::add-mask::$KC_ADMIN_PASS"
+          echo "::add-mask::$KC_USER_PASS"
+
+          mkdir -p /tmp/kc-import
+          KC_USER_PASS="$KC_USER_PASS" node --input-type=module <<'EOF'
+          import fs from 'node:fs';
+          const realm = {
+            realm: 'visra-smoke',
+            enabled: true,
+            roles: {
+              realm: [{ name: 'visra_operator' }],
+            },
+            clients: [
+              {
+                clientId: 'visra-cli',
+                enabled: true,
+                publicClient: true,
+                directAccessGrantsEnabled: true,
+                protocol: 'openid-connect',
+                protocolMappers: [
+                  {
+                    name: 'visra-aud',
+                    protocol: 'openid-connect',
+                    protocolMapper: 'oidc-audience-mapper',
+                    config: {
+                      'included.custom.audience': 'visra-api',
+                      'id.token.claim': 'true',
+                      'access.token.claim': 'true',
+                    },
+                  },
+                  {
+                    name: 'region-claim',
+                    protocol: 'openid-connect',
+                    protocolMapper: 'oidc-usermodel-attribute-mapper',
+                    config: {
+                      'user.attribute': 'region',
+                      'claim.name': 'region',
+                      'jsonType.label': 'String',
+                      'access.token.claim': 'true',
+                    },
+                  },
+                  {
+                    name: 'classification-claim',
+                    protocol: 'openid-connect',
+                    protocolMapper: 'oidc-usermodel-attribute-mapper',
+                    config: {
+                      'user.attribute': 'classification',
+                      'claim.name': 'classification',
+                      'jsonType.label': 'String',
+                      'access.token.claim': 'true',
+                    },
+                  },
+                ],
+              },
+            ],
+            users: [
+              {
+                username: 'smoke-ops',
+                enabled: true,
+                email: 'smoke-ops@example.invalid',
+                emailVerified: true,
+                credentials: [{ type: 'password', value: process.env.KC_USER_PASS, temporary: false }],
+                realmRoles: ['visra_operator'],
+                attributes: {
+                  region: ['EU'],
+                  classification: ['RESTRICTED'],
+                },
+              },
+            ],
+          };
+          fs.writeFileSync('/tmp/kc-import/visra-smoke-realm.json', JSON.stringify(realm, null, 2));
+          EOF
+
+          docker run -d --name visra-keycloak \
+            -p 127.0.0.1:8080:8080 \
+            -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
+            -e KC_BOOTSTRAP_ADMIN_PASSWORD="$KC_ADMIN_PASS" \
+            -v /tmp/kc-import:/opt/keycloak/data/import:ro \
+            quay.io/keycloak/keycloak:26.0 \
+            start-dev --import-realm
+
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:8080/realms/visra-smoke/.well-known/openid-configuration >/dev/null 2>&1; then
+              echo "Keycloak ready after ${i}s"
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/realms/visra-smoke/.well-known/openid-configuration >/dev/null
+
+          TOKEN=$(curl -fsS -X POST http://127.0.0.1:8080/realms/visra-smoke/protocol/openid-connect/token \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode 'grant_type=password' \
+            --data-urlencode 'client_id=visra-cli' \
+            --data-urlencode 'username=smoke-ops' \
+            --data-urlencode "password=$KC_USER_PASS" \
+            | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); if (!d.access_token) process.exit(1); console.log(d.access_token);")
+          echo "::add-mask::$TOKEN"
+          echo "VISRA_SMOKE_OIDC_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+
+      - name: Run scripts/live-cloud-smoke.mjs against real MinIO and Keycloak
+        env:
+          VISRA_S3_ENDPOINT: http://127.0.0.1:9000
+          VISRA_S3_REGION: us-east-1
+          VISRA_S3_ALLOWED_ORIGINS: http://127.0.0.1:9000
+          VISRA_SMOKE_S3_BUCKET: visra-smoke
+          VISRA_SMOKE_S3_KEY: exports/orders.ndjson
+          VISRA_SMOKE_S3_FORMAT: ndjson
+          VISRA_SMOKE_S3_MIN_ROWS: "2"
+          VISRA_OIDC_ISSUER: http://127.0.0.1:8080/realms/visra-smoke
+          VISRA_OIDC_AUDIENCE: visra-api
+          VISRA_OIDC_JWKS_URI: http://127.0.0.1:8080/realms/visra-smoke/protocol/openid-connect/certs
+          VISRA_OIDC_ALLOWED_ORIGINS: http://127.0.0.1:8080
+          VISRA_OIDC_ATTR_CLAIMS: region,classification
+          VISRA_SMOKE_EXPECT_ROLE: visra_operator
+          VISRA_SMOKE_EXPECT_ATTR: region=EU
+        run: node scripts/live-cloud-smoke.mjs
+
+      - name: Stop containers
+        if: always()
+        run: |
+          docker rm -f visra-minio visra-keycloak >/dev/null 2>&1 || true
+          rm -rf /tmp/kc-import
