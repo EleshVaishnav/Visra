@@ -59,7 +59,7 @@ test('createHttpAdapter executes real HTTP mutations, headers, 412 conflict, 500
     seenBodies.push(body);
 
     if (mode === 'slow') {
-      await new Promise((r) => setTimeout(r, 250));
+      await new Promise((r) => setTimeout(r, 600));
     }
     if (mode === 'conflict') {
       res.writeHead(412);
@@ -95,7 +95,7 @@ test('createHttpAdapter executes real HTTP mutations, headers, 412 conflict, 500
       supportsNativeCas: true,
       buildMutationPath: (req) => `/orders/${req.effect.entityId}`,
       writeAuthHeader: 'Bearer rw_key',
-      timeoutMs: 80,
+      timeoutMs: 250,
     });
     assert.equal(idemRes.ok, true);
     if (!idemRes.ok || !idemRes.value.applyExternalMutation) return;
