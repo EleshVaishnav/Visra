@@ -64,7 +64,7 @@ window.VISRA_WATCH_DATA = {
     { id: 'helm', name: 'Hardened Kubernetes Helm chart (api, worker, reconciler)', track: 'cloud', status: 'CODE_ONLY', proof: 'infra/helm/visra/Chart.yaml', note: 'Passes helm lint --strict and kubeconform in CI; not deployed to a live cluster.' },
     { id: 'terraform', name: 'AWS, GCP & Azure Terraform modules', track: 'cloud', status: 'CODE_ONLY', proof: 'infra/terraform/', note: 'Passes terraform fmt -check and validate in CI; not applied to real cloud accounts.' },
     { id: 'npm-pub', name: 'Publish create-visra to public npm registry', track: 'cloud', status: 'TESTED', proof: 'packages/create-visra/package.json', note: 'Live at npmjs.com/package/create-visra (1.1.0); verified end-to-end via npx create-visra@1.1.0 and loadDomainBundleFromPath().' },
-    { id: 'ghcr', name: 'Prebuilt GHCR container images on git tags', track: 'cloud', status: 'TESTED', proof: '.github/workflows/release-image.yml', note: 'Live linux/amd64 image ghcr.io/eleshvaishnav/visra:1.1.0 (:1.1, :latest) pushed, CLI smoke-tested, and anonymously pullable (HTTP 200).' },
+    { id: 'ghcr', name: 'Prebuilt GHCR container images on git tags', track: 'cloud', status: 'TESTED', proof: '.github/workflows/release-image.yml', note: 'Live linux/amd64 images ghcr.io/eleshvaishnav/visra:1.2.0 (:1.2, :latest) and :1.1.0 pushed and CLI smoke-tested in GitHub Actions.' },
     { id: 'live-cloud', name: 'Live cloud validation (EKS/GKE/AKS, AWS S3/R2, Okta/Entra)', track: 'cloud', status: 'PLANNED', proof: 'CLOUD_ROADMAP.md', note: 'SeaweedFS & Keycloak 26 ran live in CI; no real AWS/GCP/Azure, R2, Okta, or Entra accounts tested yet.' },
     { id: 'demo-inst', name: 'Public hosted demo & 20-minute real-domain examples', track: 'cloud', status: 'PLANNED', proof: 'README.md', note: 'No live public sandbox instance yet.' },
     { id: 'community', name: 'External production users, case studies & contributors', track: 'cloud', status: 'PLANNED', proof: 'docs/launch-post.md', note: 'Zero external production users or case studies reported today.' },
@@ -153,7 +153,7 @@ window.VISRA_WATCH_DATA = {
     },
   ],
   releases: [
-    { tag: 'v1.2.0', date: '2026-12-27', sha: 'pending', summary: 'OIDC browser SSO (S256 PKCE + HttpOnly cookies + CSRF guard), scheduled incremental pipeline syncs with watermark tracking & SKIP LOCKED claims, and row-level DuckDB/Parquet markings (55/55 live PG17 + DuckDB tests).' },
+    { tag: 'v1.2.0', date: '2026-12-27', sha: '0b40000', summary: 'OIDC browser SSO (S256 PKCE + HttpOnly cookies + CSRF guard), scheduled incremental pipeline syncs with watermark tracking & SKIP LOCKED claims, and row-level DuckDB/Parquet markings (55/55 CI pass; GHCR 1.2.0 live).' },
     { tag: 'v1.1.0', date: '2026-12-26', sha: '243d660', summary: 'Optional DuckDB/Parquet lakehouse (@duckdb/node-api), zero-dep packages/create-visra scaffolder, sharpened README, and anti-hype checked launch post (49/49 CI pass).' },
     { tag: 'v1.0.0', date: '2026-12-26', sha: '765e31d', summary: 'Layer 3 AWS SigV4 S3-compatible connector (CSV/JSON/NDJSON), Layer 4 zero-dep RS256 OIDC/JWKS verifier, and AWS/GCP/Azure Terraform modules validated in CI.' },
     { tag: 'v0.8.0', date: '2026-12-26', sha: 'd2d65e2', summary: 'Layer 2 hardened Kubernetes Helm chart (non-root, read-only FS, NetworkPolicy, HPA, PDB) and W3C traceparent + secret-redacting JSON logger.' },
