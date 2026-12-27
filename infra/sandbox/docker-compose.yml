@@ -1,0 +1,50 @@
+# One-command live PostgreSQL 17 Supply Chain Sandbox using the prebuilt GHCR image.
+# Requires real local env vars (no default secrets): POSTGRES_PASSWORD, POSTGRES_RO_PASSWORD, VISRA_TOKEN_SIGNING_KEY.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: visra
+      POSTGRES_USER: visra
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_RO_PASSWORD: ${POSTGRES_RO_PASSWORD:?Set POSTGRES_RO_PASSWORD}
+    volumes:
+      - sandbox_pg:/var/lib/postgresql/data
+      - ../../migrations/001_visra_core.sql:/docker-entrypoint-initdb.d/001_visra_core.sql:ro
+      - ../../migrations/002_visra_approvals.sql:/docker-entrypoint-initdb.d/002_visra_approvals.sql:ro
+      - ../../migrations/003_visra_ontology_data.sql:/docker-entrypoint-initdb.d/003_visra_ontology_data.sql:ro
+      - ../../migrations/004_visra_aip_sessions.sql:/docker-entrypoint-initdb.d/004_visra_aip_sessions.sql:ro
+      - ../../migrations/005_visra_saved_views.sql:/docker-entrypoint-initdb.d/005_visra_saved_views.sql:ro
+      - ../../migrations/006_visra_cluster.sql:/docker-entrypoint-initdb.d/006_visra_cluster.sql:ro
+      - ../../migrations/007_visra_s3_sources.sql:/docker-entrypoint-initdb.d/007_visra_s3_sources.sql:ro
+      - ../../migrations/008_visra_v12_features.sql:/docker-entrypoint-initdb.d/008_visra_v12_features.sql:ro
+      - ../../migrations/009_visra_apps.sql:/docker-entrypoint-initdb.d/009_visra_apps.sql:ro
+      - ../../examples/supply-chain/schema.sql:/docker-entrypoint-initdb.d/050_supply_chain.sql:ro
+      - ../compose/init-ro-role.sh:/docker-entrypoint-initdb.d/099_init_ro_role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U visra -d visra"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  visra:
+    image: ghcr.io/eleshvaishnav/visra:1.3.0
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      VISRA_MODE: production
+      VISRA_PORT: "8080"
+      DATABASE_URL: postgres://visra:${POSTGRES_PASSWORD}@postgres:5432/visra
+      DATABASE_READONLY_URL: postgres://visra_ro:${POSTGRES_RO_PASSWORD}@postgres:5432/visra
+      VISRA_TOKEN_SIGNING_KEY: ${VISRA_TOKEN_SIGNING_KEY:?Set VISRA_TOKEN_SIGNING_KEY}
+      VISRA_CONTRACT_MODULE: /sandbox/bundle.mjs
+      VISRA_LAKEHOUSE_DIR: /tmp/visra-lakehouse
+    volumes:
+      - ../../examples/supply-chain/bundle.mjs:/sandbox/bundle.mjs:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    command: ["node", "dist/src/main.js", "--role=server"]
+
+volumes:
+  sandbox_pg:

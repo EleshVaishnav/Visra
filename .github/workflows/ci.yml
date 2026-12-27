@@ -93,7 +93,9 @@ jobs:
           POSTGRES_RO_PASSWORD: ci_compose_ro_placeholder
           VISRA_TOKEN_SIGNING_KEY: ci-signing-key-not-for-prod-minimum-32-chars!!
           VISRA_CONTRACT_MODULE: ./dist/domain/bundle.js
-        run: docker compose -f infra/compose/docker-compose.yml config --quiet
+        run: |
+          docker compose -f infra/compose/docker-compose.yml config --quiet
+          docker compose -f infra/sandbox/docker-compose.yml config --quiet
 
       - name: Build production Docker image & smoke-test CLI
         run: |

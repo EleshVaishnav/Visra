@@ -148,6 +148,7 @@ npm test                                      # Boundary checks + strict tsc + f
 | [`docs/launch-kit.md`](docs/launch-kit.md) | Earlier Show HN, Reddit, and X draft kit |
 | [`docs/launch-post.md`](docs/launch-post.md) | Fact-checked launch draft gated by `anti-hype` `check.py` |
 | [`site/`](site/README.md) | **Visra Watch** static progress tracker & interactive **Sandbox** (`site/sandbox/`) on GitHub Pages |
+| [`infra/sandbox/`](infra/sandbox/README.md) | 1-command self-hosted live PG17 + GHCR Supply Chain sandbox (`docker compose`) |
 | [`examples/`](examples/supply-chain/README.md) | Runnable domain walkthroughs (`supply-chain`, `incident-ops`) tested against the strict loader |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contributor setup, repo rules, and good first areas |
 | [`ROADMAP.md`](ROADMAP.md) | Release history (`v0.1.0` → `v1.3.0`) |
