@@ -1,4 +1,4 @@
-name: Live MinIO & Keycloak Smoke Test
+name: Live SeaweedFS & Keycloak Smoke Test
 
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 jobs:
-  minio-and-keycloak:
+  seaweedfs-and-keycloak:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -31,44 +31,62 @@ jobs:
           npm ci
           npm run build
 
-      - name: Start real MinIO server & upload NDJSON fixture via SigV4
+      - name: Start real SeaweedFS S3 server & upload NDJSON fixture via SigV4
         shell: bash
         run: |
-          MINIO_USER="visra_ci_$(openssl rand -hex 4)"
-          MINIO_PASS="$(openssl rand -hex 20)"
-          echo "::add-mask::$MINIO_PASS"
-          echo "VISRA_S3_ACCESS_KEY_ID=$MINIO_USER" >> "$GITHUB_ENV"
-          echo "VISRA_S3_SECRET_ACCESS_KEY=$MINIO_PASS" >> "$GITHUB_ENV"
+          S3_AK="visra_ci_$(openssl rand -hex 4)"
+          S3_SK="$(openssl rand -hex 20)"
+          echo "::add-mask::$S3_SK"
+          echo "VISRA_S3_ACCESS_KEY_ID=$S3_AK" >> "$GITHUB_ENV"
+          echo "VISRA_S3_SECRET_ACCESS_KEY=$S3_SK" >> "$GITHUB_ENV"
 
-          docker run -d --name visra-minio \
-            -p 127.0.0.1:9000:9000 \
-            -e MINIO_ROOT_USER="$MINIO_USER" \
-            -e MINIO_ROOT_PASSWORD="$MINIO_PASS" \
-            quay.io/minio/minio:latest server /data
+          mkdir -p /tmp/seaweed-cfg
+          S3_AK="$S3_AK" S3_SK="$S3_SK" node --input-type=module <<'EOF'
+          import fs from 'node:fs';
+          const cfg = {
+            identities: [
+              {
+                name: 'visra-smoke',
+                credentials: [{ accessKey: process.env.S3_AK, secretKey: process.env.S3_SK }],
+                actions: ['Admin', 'Read', 'Write', 'List', 'Tagging'],
+              },
+            ],
+          };
+          fs.writeFileSync('/tmp/seaweed-cfg/s3.json', JSON.stringify(cfg, null, 2));
+          EOF
 
-          for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1; then
-              echo "MinIO ready"
+          docker run -d --name visra-seaweedfs \
+            -p 127.0.0.1:8333:8333 \
+            -p 127.0.0.1:9333:9333 \
+            -v /tmp/seaweed-cfg/s3.json:/etc/seaweedfs/s3.json:ro \
+            chrislusf/seaweedfs:latest \
+            server -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -filer -dir=/data -ip=127.0.0.1
+
+          for i in $(seq 1 45); do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8333/ || echo "000")
+            if [ "$CODE" != "000" ]; then
+              echo "SeaweedFS S3 ready after ${i}s (unauthenticated / -> HTTP ${CODE})"
               break
             fi
             sleep 1
           done
-          curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8333/ || echo "000")
+          test "$CODE" != "000"
 
-          # Create bucket & upload orders.ndjson using pure Node AWS SigV4 (tests real MinIO auth on write too).
-          MINIO_USER="$MINIO_USER" MINIO_PASS="$MINIO_PASS" node --input-type=module <<'EOF'
+          # Create bucket & upload orders.ndjson using pure Node AWS SigV4 (tests real SigV4 auth on write too).
+          S3_AK="$S3_AK" S3_SK="$S3_SK" node --input-type=module <<'EOF'
           import { createHash, createHmac } from 'node:crypto';
-          const endpoint = 'http://127.0.0.1:9000';
+          const endpoint = 'http://127.0.0.1:8333';
           const region = 'us-east-1';
-          const ak = process.env.MINIO_USER;
-          const sk = process.env.MINIO_PASS;
+          const ak = process.env.S3_AK;
+          const sk = process.env.S3_SK;
           const sha256 = (b) => createHash('sha256').update(b).digest('hex');
           const hmac = (k, d) => createHmac('sha256', k).update(d).digest();
           async function sigv4Put(path, body = '') {
             const iso = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
             const ds = iso.slice(0, 8);
             const ph = sha256(body);
-            const ch = `host:127.0.0.1:9000\nx-amz-content-sha256:${ph}\nx-amz-date:${iso}\n`;
+            const ch = `host:127.0.0.1:8333\nx-amz-content-sha256:${ph}\nx-amz-date:${iso}\n`;
             const sh = 'host;x-amz-content-sha256;x-amz-date';
             const cr = ['PUT', path, '', ch, sh, ph].join('\n');
             const scope = `${ds}/${region}/s3/aws4_request`;
@@ -85,7 +103,7 @@ jobs:
               body,
             });
             if (!res.ok) {
-              throw new Error(`MinIO PUT ${path} failed: HTTP ${res.status} ${await res.text()}`);
+              throw new Error(`SeaweedFS PUT ${path} failed: HTTP ${res.status} ${await res.text()}`);
             }
           }
           await sigv4Put('/visra-smoke');
@@ -93,7 +111,7 @@ jobs:
             JSON.stringify({ id: 'o1', hub: 'FRA', region: 'EU' }),
             JSON.stringify({ id: 'o2', hub: 'AMS', region: 'EU' }),
           ].join('\n') + '\n');
-          console.log('Uploaded fixture to MinIO: /visra-smoke/exports/orders.ndjson');
+          console.log('Uploaded fixture to SeaweedFS: /visra-smoke/exports/orders.ndjson');
           EOF
 
       - name: Start real Keycloak 26 server with ephemeral visra-smoke realm
@@ -201,11 +219,11 @@ jobs:
           echo "::add-mask::$TOKEN"
           echo "VISRA_SMOKE_OIDC_TOKEN=$TOKEN" >> "$GITHUB_ENV"
 
-      - name: Run scripts/live-cloud-smoke.mjs against real MinIO and Keycloak
+      - name: Run scripts/live-cloud-smoke.mjs against real SeaweedFS and Keycloak
         env:
-          VISRA_S3_ENDPOINT: http://127.0.0.1:9000
+          VISRA_S3_ENDPOINT: http://127.0.0.1:8333
           VISRA_S3_REGION: us-east-1
-          VISRA_S3_ALLOWED_ORIGINS: http://127.0.0.1:9000
+          VISRA_S3_ALLOWED_ORIGINS: http://127.0.0.1:8333
           VISRA_SMOKE_S3_BUCKET: visra-smoke
           VISRA_SMOKE_S3_KEY: exports/orders.ndjson
           VISRA_SMOKE_S3_FORMAT: ndjson
@@ -222,5 +240,5 @@ jobs:
       - name: Stop containers
         if: always()
         run: |
-          docker rm -f visra-minio visra-keycloak >/dev/null 2>&1 || true
-          rm -rf /tmp/kc-import
+          docker rm -f visra-seaweedfs visra-keycloak >/dev/null 2>&1 || true
+          rm -rf /tmp/seaweed-cfg /tmp/kc-import
