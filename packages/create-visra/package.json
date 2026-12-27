@@ -5,12 +5,30 @@
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
-    "create-visra": "./bin/create-visra.mjs"
+    "create-visra": "bin/create-visra.mjs"
   },
   "files": [
     "bin",
     "README.md"
   ],
+  "keywords": [
+    "visra",
+    "ontology",
+    "foundry",
+    "ai-agents",
+    "postgresql",
+    "duckdb",
+    "scaffold"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EleshVaishnav/Visra.git",
+    "directory": "packages/create-visra"
+  },
+  "homepage": "https://github.com/EleshVaishnav/Visra/tree/main/packages/create-visra#readme",
+  "bugs": {
+    "url": "https://github.com/EleshVaishnav/Visra/issues"
+  },
   "engines": {
     "node": ">=24.0.0"
   }

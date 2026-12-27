@@ -26,6 +26,8 @@ npm login
 npm publish --access public
 ```
 
+Before publishing, verify the tarball with `npm publish --dry-run` (must show zero `bin` warnings).
+
 ## What it creates
 
 - `.env.local` (`chmod 600`) with fresh random `VISRA_TOKEN_SIGNING_KEY` and PostgreSQL passwords.

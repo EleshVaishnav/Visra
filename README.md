@@ -37,6 +37,7 @@ npm install && npm run build
 node dist/src/main.js --role=cli init ./my-domain
 # (Or run the standalone zero-dep scaffolder in-repo; not yet published to npm:)
 # node packages/create-visra/bin/create-visra.mjs ./my-visra-app
+# Prebuilt GHCR image workflow runs on v* tags: ghcr.io/eleshvaishnav/visra:1.1.0
 
 # 2. Configure PostgreSQL 17 (separate visra & SELECT-only visra_ro roles)
 cp .env.example .env.local   # fill real passwords + 32-byte signing key

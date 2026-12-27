@@ -1,0 +1,92 @@
+name: Publish GHCR Image
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing git tag to build and publish (e.g. v1.1.0)"
+        required: true
+        default: "v1.1.0"
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      IMAGE_NAME: ghcr.io/eleshvaishnav/visra
+
+    steps:
+      - name: Resolve target git ref
+        id: target
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            RAW_TAG="${{ inputs.tag }}"
+          else
+            RAW_TAG="${GITHUB_REF_NAME}"
+          fi
+          case "$RAW_TAG" in
+            v[0-9]*.[0-9]*.[0-9]*)
+              echo "ref=refs/tags/${RAW_TAG}" >> "$GITHUB_OUTPUT"
+              echo "tag=${RAW_TAG}" >> "$GITHUB_OUTPUT"
+              echo "version=${RAW_TAG#v}" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "Invalid semver tag: ${RAW_TAG} (expected vX.Y.Z)" >&2
+              exit 1
+              ;;
+          esac
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.target.outputs.ref }}
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=semver,pattern={{version}},value=${{ steps.target.outputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.target.outputs.tag }}
+            type=raw,value=latest
+          labels: |
+            org.opencontainers.image.title=Visra
+            org.opencontainers.image.source=https://github.com/EleshVaishnav/Visra
+            org.opencontainers.image.licenses=Apache-2.0
+
+      - name: Build and push image (linux/amd64)
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke-test pushed GHCR image CLI
+        run: |
+          IMAGE="${IMAGE_NAME}:${{ steps.target.outputs.version }}"
+          docker pull "$IMAGE"
+          docker run --rm "$IMAGE" node dist/src/main.js --role=cli help
+          echo "Published digest: ${{ steps.push.outputs.digest }}"
