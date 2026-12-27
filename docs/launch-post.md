@@ -13,7 +13,7 @@
 | Zero-dependency `create-visra@1.1.0` scaffolder published on npm (`npx create-visra`) generates `.env.local` (`chmod 600`), `bundle.mjs`, `schema.sql`, `docker-compose.yml`, and `lakehouse/` and passes Visra's loader | `TESTED` | `packages/create-visra/bin/create-visra.mjs`, `tests/lakehouse-and-create-visra.test.ts`, live `npx --yes --prefer-online create-visra@1.1.0` (`LOADER_OK: true`) |
 | Prebuilt GHCR container image `ghcr.io/eleshvaishnav/visra:1.1.0` (`linux/amd64`) built on `v*` git tags | `TESTED` | `.github/workflows/release-image.yml`, run `52075736898`, anonymous manifest check `HTTP 200` |
 | Multi-provider AIP REST client (Gemini Interactions, OpenAI, Anthropic, Ollama) | `MOCKED` (HTTP fixtures) / Gemini live in `v0.5.0` | `src/aip/index.ts`, `tests/stage4-aip.test.ts` (all 4 providers mocked in test suite; OpenAI, Anthropic, and Ollama not run live in this session) |
-| S3 SigV4 connector (`src/storage/s3.ts`) and RS256 OIDC/JWKS verifier (`src/policy/oidc.ts`) | `MOCKED` (local HTTP) | `tests/layer3-s3.test.ts`, `tests/layer4-oidc-terraform.test.ts` (tested against local HTTP servers, not real AWS/GCS/R2 or IdP) |
+| S3 SigV4 connector (`src/storage/s3.ts`) and RS256 OIDC/JWKS verifier (`src/policy/oidc.ts`) | `TESTED` (SeaweedFS & Keycloak 26 CI) / AWS/R2/Okta/Entra untested | `.github/workflows/live-smoke.yml` (run `52090936938`: `S3_SMOKE_OK`, `OIDC_SMOKE_OK`, `LIVE_CLOUD_SMOKE_PASSED: 2 target(s) verified.`), `tests/layer3-s3.test.ts`, `tests/layer4-oidc-terraform.test.ts` |
 | Helm chart (`infra/helm/visra/`) and AWS/GCP/Azure Terraform modules (`infra/terraform/`) | `CODE ONLY` (lint/validate only) | `infra/helm/visra/Chart.yaml`, `tests/layer2-observability.test.ts`, `tests/layer4-oidc-terraform.test.ts` (not applied to live clusters or clouds) |
 | Single required runtime dependency (`pg`), optional `@duckdb/node-api` | `TESTED` | `package.json` |
 | Boundary checks enforce 0 empty files, no `eval`/`Function`/`exec`/`child_process` in `src/`, and acyclic module imports | `TESTED` | `scripts/check-boundaries.mjs` |
@@ -51,7 +51,7 @@ Visra combines typed ontology objects, SQL pipelines, and an action ledger with 
 ### What is mocked or untested against real clouds
 
 - Multi-provider AIP (`src/aip/index.ts`: Gemini, OpenAI, Anthropic, Ollama) is tested with mocked HTTP fixtures in `npm test`; OpenAI, Anthropic, and Ollama were not run against live services in this session. [proof: tests/stage4-aip.test.ts]
-- The S3 SigV4 connector and RS256 OIDC/JWKS verifier are tested against local HTTP servers only, not live AWS S3, GCS, R2, or Okta/Entra/Keycloak. [proof: tests/layer3-s3.test.ts] [proof: tests/layer4-oidc-terraform.test.ts]
+- The S3 SigV4 connector and RS256 OIDC/JWKS verifier passed against real SeaweedFS S3 and Keycloak 26.0 containers in GitHub Actions CI run `52090936938` (`scripts/live-cloud-smoke.mjs`); they are not yet tested against live AWS S3, GCS, R2, Okta, or Entra. [proof: .github/workflows/live-smoke.yml] [proof: scripts/live-cloud-smoke.mjs]
 - The Helm chart (`infra/helm/visra/`) and AWS/GCP/Azure Terraform modules (`infra/terraform/`) pass static checks and CI lint/validate, not live cluster or cloud deployments. [proof: infra/helm/visra/Chart.yaml] [proof: tests/layer4-oidc-terraform.test.ts]
 
 ### AI disclosure
@@ -66,7 +66,7 @@ AI coding assistance was used heavily to design, write, refactor, and document V
 - External writes bypassing Visra break the write fence; Visra cannot prevent duplicate side effects if another service writes to the same remote record directly.
 - Actions are capped at one external mutation (`I3`); multi-system sagas are out of scope.
 - Gotham-style surveillance/OSINT maps and Apollo-style air-gapped fleet deployment are out of scope.
-- No live AWS, GCP, Azure, Kubernetes, MinIO, OpenAI, Anthropic, or Ollama runs were executed for this release.
+- No live AWS, GCP, Azure, R2, Okta, Entra, Kubernetes, OpenAI, Anthropic, or Ollama runs were executed for this release (SeaweedFS S3 and Keycloak 26.0 ran in CI).
 - Software guardrails cannot stop read-side inference across aggregate queries or untrusted text stored inside trusted ERP columns.
 - Zero external production users, case studies, or public hosted demo instance exist today.
 
