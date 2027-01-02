@@ -27,8 +27,15 @@ Most agent stacks let a prompt-injected LLM or flaky webhook retry straight into
 ## Run It Cold (3 Minutes)
 
 ```bash
-# Option 1: One-command self-hosted PG17 + GHCR container sandbox (amd64 + arm64)
-docker compose -f infra/sandbox/docker-compose.yml up
+# Option 1: Self-hosted PG17 + GHCR container sandbox (amd64 + arm64)
+git clone https://github.com/EleshVaishnav/Visra.git
+cd Visra
+cat <<EOF > .env.sandbox
+POSTGRES_PASSWORD=$(openssl rand -base64 18 | tr -d '/+=')
+POSTGRES_RO_PASSWORD=$(openssl rand -base64 18 | tr -d '/+=')
+VISRA_TOKEN_SIGNING_KEY=$(openssl rand -base64 32)
+EOF
+docker compose --env-file .env.sandbox -f infra/sandbox/docker-compose.yml up -d
 
 # Option 2: Scaffold a standalone workspace via npm (zero dependencies)
 npx create-visra ./my-visra-app
@@ -43,7 +50,7 @@ node dist/src/main.js --role=cli migrate
 node examples/billing-refunds/run-e2e.mjs
 ```
 
-A dedicated `cold-start` GitHub Actions job runs `npm ci`, role bootstrap, `npx create-visra@1.1.0`, and `node examples/billing-refunds/run-e2e.mjs` from a fresh runner on every push.
+A dedicated `cold-start` GitHub Actions job runs `npm ci`, role bootstrap, `npx create-visra@1.1.0`, `migrate` **from inside the scaffolded workspace**, applies `schema.sql`, boots the server against `./bundle.mjs`, checks `/health`, and runs `node examples/billing-refunds/run-e2e.mjs` from a fresh runner on every push.
 
 ---
 

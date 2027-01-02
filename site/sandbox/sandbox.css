@@ -143,6 +143,26 @@
   background: var(--amber-bg);
 }
 
+.sb-approvals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.sb-approval-card {
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.sb-approval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .sb-hash {
   margin: 6px 0 10px;
   white-space: normal;

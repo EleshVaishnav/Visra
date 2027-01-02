@@ -12,6 +12,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import {
   err,
@@ -634,18 +635,45 @@ export function createVisraHttpHandler(ctx: VisraServerContext): http.RequestLis
           body['params'] && typeof body['params'] === 'object' && !Array.isArray(body['params'])
             ? (body['params'] as Record<string, unknown>)
             : {};
-        const envRaw = body['envelope'] as Partial<ExecutionEnvelope> | undefined;
-        // Fail-closed taint envelope default: if caller omits envelope, assume untrusted agent.
+        if (body['humanApproval'] !== undefined) {
+          sendJson(
+            res,
+            400,
+            err(
+              'INVALID_PARAMS',
+              'Inline humanApproval grants are forbidden on HTTP execute; supply approvalId from /api/v1/approvals',
+            ),
+          );
+          return;
+        }
+        const envRaw =
+          body['envelope'] && typeof body['envelope'] === 'object' && !Array.isArray(body['envelope'])
+            ? (body['envelope'] as Partial<ExecutionEnvelope>)
+            : undefined;
+        // Server-derived taint floor: verified non-human actors/chains and omitted envelopes
+        // always fail closed. Callers may only escalate taint flags, never clear them.
+        const tokenIsAgent =
+          !token.actorId.startsWith('human:') ||
+          token.callerChain.some((entry) => !entry.startsWith('human:'));
+        const omittedEnvelope = envRaw === undefined;
+        const callerSources = Array.isArray(envRaw?.taintSources)
+          ? envRaw.taintSources.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+          : [];
         const envelope: ExecutionEnvelope = {
-          touchedUntrustedFreeText: envRaw?.touchedUntrustedFreeText ?? true,
-          touchedExternalDocs: envRaw?.touchedExternalDocs ?? false,
-          isAgentCaller: envRaw?.isAgentCaller ?? true,
-          taintSources: Array.isArray(envRaw?.taintSources)
-            ? envRaw.taintSources.filter((s): s is string => typeof s === 'string')
-            : ['unspecified_caller_envelope'],
+          touchedUntrustedFreeText:
+            tokenIsAgent || omittedEnvelope || envRaw.touchedUntrustedFreeText === true,
+          touchedExternalDocs: envRaw?.touchedExternalDocs === true,
+          isAgentCaller: tokenIsAgent || omittedEnvelope || envRaw.isAgentCaller === true,
+          taintSources: Array.from(
+            new Set([
+              ...(tokenIsAgent ? ['server:non_human_token_caller'] : []),
+              ...(omittedEnvelope ? ['server:unspecified_caller_envelope'] : []),
+              ...callerSources,
+            ]),
+          ),
         };
-        let resolvedApproval = body['humanApproval'] as HumanApprovalGrant | undefined;
-        if (!resolvedApproval && typeof body['approvalId'] === 'string' && ctx.approvals) {
+        let resolvedApproval: HumanApprovalGrant | undefined;
+        if (typeof body['approvalId'] === 'string' && body['approvalId'].trim() && ctx.approvals) {
           const loadedGrant = await ctx.approvals.getApprovedGrant(body['approvalId'], token, now());
           if (!loadedGrant.ok) {
             sendJson(res, statusForRefusal(loadedGrant.error.code), loadedGrant);
@@ -1952,7 +1980,26 @@ async function runCli(argv: readonly string[]): Promise<void> {
     const env = requireEnv();
     const pool = new Pool({ connectionString: env.databaseUrl });
     try {
-      const migDir = path.resolve(process.cwd(), 'migrations');
+      const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+      const candidates = [
+        path.resolve(moduleDir, '../../migrations'),
+        path.resolve(moduleDir, '../migrations'),
+      ];
+      let migDir: string | undefined;
+      for (const candidate of candidates) {
+        try {
+          const stat = await fs.stat(candidate);
+          if (stat.isDirectory()) {
+            migDir = candidate;
+            break;
+          }
+        } catch {
+          // Try next candidate.
+        }
+      }
+      if (!migDir) {
+        throw new Error(`Could not locate Visra migrations directory relative to ${moduleDir}`);
+      }
       const entries = (await fs.readdir(migDir)).filter((f) => f.endsWith('.sql')).sort();
       const client = await pool.connect();
       try {

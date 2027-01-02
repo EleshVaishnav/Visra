@@ -214,15 +214,32 @@ jobs:
           REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA public FROM visra_ro;
           SQL
 
-      - name: Cold-start create-visra npm package & validate scaffolded bundle
+      - name: Cold-start create-visra README step by step (from inside scaffold dir)
         run: |
-          npx --yes --prefer-online create-visra@1.1.0 /tmp/cold-visra-app
-          node --input-type=module -e "
-            import { loadDomainBundleFromPath } from './dist/src/loader.js';
-            const res = await loadDomainBundleFromPath('/tmp/cold-visra-app/bundle.mjs');
-            if (!res.ok) { console.error(res.error); process.exit(1); }
-            console.log('COLD_SCAFFOLD_LOADER_OK:', res.value.name);
-          "
+          REPO_DIR="$PWD"
+          node packages/create-visra/bin/create-visra.mjs /tmp/cold-visra-app
+          (
+            cd /tmp/cold-visra-app
+            # Use CI Postgres URLs with the scaffolded signing key, executing migrate from /tmp/cold-visra-app
+            VISRA_TOKEN_SIGNING_KEY="$(grep '^VISRA_TOKEN_SIGNING_KEY=' .env.local | cut -d= -f2-)"
+            export VISRA_TOKEN_SIGNING_KEY
+            node "$REPO_DIR/dist/src/main.js" --role=cli migrate
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f schema.sql
+            TOK="$(node "$REPO_DIR/dist/src/main.js" --role=cli mint-token \
+              --actor=human:cold-ops --roles=ops,visra_operator \
+              --ttl-seconds=3600 --attr=region=EU --attr=classification=RESTRICTED \
+              | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).token)")"
+            VISRA_MODE=http VISRA_PORT=18089 VISRA_CONTRACT_MODULE=./bundle.mjs \
+              node "$REPO_DIR/dist/src/main.js" --role=server >/tmp/cold-visra.log 2>&1 &
+            SRV_PID=$!
+            trap 'kill $SRV_PID 2>/dev/null || true' EXIT
+            for i in $(seq 1 30); do
+              if curl -sf http://127.0.0.1:18089/health >/dev/null; then break; fi
+              sleep 0.25
+            done
+            curl -sf -H "Authorization: Bearer $TOK" http://127.0.0.1:18089/api/v1/schema | grep -q "WorkItem"
+            echo "COLD_WORKSPACE_E2E_OK"
+          )
 
       - name: Run full non-toy billing-refunds HTTP E2E story cold
         run: node examples/billing-refunds/run-e2e.mjs
